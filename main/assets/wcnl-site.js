@@ -156,6 +156,6 @@
 
   var st = document.createElement("style");
   st.setAttribute("data-wcnl", "site");
-  st.textContent = ".wcnl-player-link{color:inherit;text-decoration:none;cursor:pointer}.wcnl-player-link:hover,.wcnl-player-link:focus-visible{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}";
+  st.textContent = ".wcnl-player-link{color:inherit;text-decoration:none;cursor:pointer}.wcnl-player-link:hover,.wcnl-player-link:focus-visible{text-decoration:none;text-underline-offset:3px;text-decoration-thickness:2px}";
   (document.head || document.documentElement).appendChild(st);
 })();

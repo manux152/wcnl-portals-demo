@@ -357,7 +357,7 @@
     ".wfz-card h4{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280}",
     ".wfz-match{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}",
     ".wfz-ha{font-size:11px;padding:2px 6px;border-radius:4px;background:#FFDF00;color:#1a1a1a;font-weight:700}",
-    ".wfz-teamlink{color:inherit;text-decoration:underline;text-underline-offset:3px}.wfz-teamlink:hover{color:#4169E1}",
+    ".wfz-teamlink{color:inherit;text-decoration:none;text-underline-offset:3px}.wfz-teamlink:hover{color:#4169E1}",
     ".wfz-countdown{margin:0;font-weight:700;color:#4169E1}",
     ".wfz-predict{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
     ".wfz-pl{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}",

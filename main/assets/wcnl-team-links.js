@@ -53,7 +53,7 @@
   window.WCNL.teamPortalUrl = portalUrl;
 
   var css = ".wcnl-team-link{color:inherit;text-decoration:none;cursor:pointer;border-radius:2px;transition:color .15s}" +
-    ".wcnl-team-link:hover,.wcnl-team-link:focus-visible{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}" +
+    ".wcnl-team-link:hover,.wcnl-team-link:focus-visible{text-decoration:none;text-underline-offset:3px;text-decoration-thickness:2px}" +
     ".wcnl-team-link:focus-visible{outline:2px solid currentColor;outline-offset:2px}" +
     ".wcnl-team-fav{font-weight:700}.wcnl-team-fav::after{content:\" \\2605\";color:#f5b301;font-size:.85em}";
   var st = document.createElement("style");

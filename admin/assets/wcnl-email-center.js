@@ -405,7 +405,7 @@
     ".ec-modal{background:#fff;border:2px solid " + GOLD + ";border-top:6px solid " + NAVY + ";border-radius:12px;max-width:400px;width:100%;padding:22px;display:grid;gap:12px;font-family:inherit;color:#111827;box-shadow:0 20px 50px rgba(0,0,0,.3)}",
     ".ec-modal h3{margin:0;color:" + NAVY + ";font-size:19px}.ec-modal p{margin:0;font-size:14px;color:#374151}",
     ".ec-modal input{width:100%;padding:10px 12px;border:1px solid #d8cfa8;border-radius:8px;font-size:15px}.ec-code{font-size:24px!important;letter-spacing:.4em;text-align:center;font-family:Consolas,monospace}",
-    ".ec-modal .ec-row{justify-content:flex-end}.ec-link{background:none;border:0;color:" + NAVY + ";text-decoration:underline;cursor:pointer;font-size:13px;padding:0}",
+    ".ec-modal .ec-row{justify-content:flex-end}.ec-link{background:none;border:0;color:" + NAVY + ";text-decoration:none;cursor:pointer;font-size:13px;padding:0}",
     ".ec-forgot{display:block;margin-top:8px;text-align:right;font-size:13px}"
   ].join("");
   var styled = false;

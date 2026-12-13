@@ -158,7 +158,7 @@
     ".ts-mlabel{font-weight:700;text-transform:uppercase;font-size:.72rem;letter-spacing:.06em;color:hsl(var(--muted-foreground));padding-top:.15rem}",
     ".ts-res.ts-W{background:none;color:#16a34a}.ts-res.ts-D{background:none;color:#6b7280}.ts-res.ts-L{background:none;color:#dc2626}",
     ".ts-scorers{margin:0;padding-left:1.2rem;display:grid;gap:.35rem;font-size:.9rem}.ts-scorers li{padding-left:.2rem}.ts-scorers b{float:right;font-weight:700}",
-    ".ts-link{color:inherit;text-decoration:underline;text-underline-offset:2px}"
+    ".ts-link{color:inherit;text-decoration:none;text-underline-offset:2px}"
   ].join("");
   var styled = false, Comp = null;
   window.__wcnlTeamSeason = function (React, J) {

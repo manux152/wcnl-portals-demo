@@ -389,7 +389,7 @@
   }
 
   var css = [
-    ".wx-link{color:#4169E1;text-decoration:underline;text-underline-offset:2px}.wx-muted{color:#6b7280}",
+    ".wx-link{color:#4169E1;text-decoration:none;text-underline-offset:2px}.wx-muted{color:#6b7280}",
     ".wx-player-page{max-width:960px;margin:0 auto;padding:96px 16px 48px;display:grid;gap:28px;color:inherit}",
     ".wx-crumbs{font-size:14px;color:#6b7280}",
     ".wx-hero{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center}",

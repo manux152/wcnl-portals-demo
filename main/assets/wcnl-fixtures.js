@@ -240,7 +240,7 @@
     ".wf-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wf-col{display:grid;gap:4px;align-content:start}.wf-col strong{font-size:13px}",
     ".wf-ev{display:flex;align-items:center;gap:4px}.wf-min{display:inline-block;min-width:34px;font-weight:700;color:#4169E1;font-variant-numeric:tabular-nums}",
     ".wf-card{display:inline-block;width:10px;height:14px;border-radius:2px}.wf-card-yellow{background:#facc15}.wf-card-red{background:#dc2626}",
-    ".wf-link{color:inherit;text-decoration:underline;text-underline-offset:2px}",
+    ".wf-link{color:inherit;text-decoration:none;text-underline-offset:2px}",
     ".wf-tbl{width:100%;border-collapse:collapse}.wf-tbl th{font-size:13px;padding:4px 6px}.wf-tbl th:first-child,.wf-tbl td:first-child{text-align:left}.wf-tbl th:last-child,.wf-tbl td:last-child{text-align:right}",
     ".wf-tbl td{padding:5px 6px;border-top:1px solid rgba(0,0,0,.06);font-variant-numeric:tabular-nums;font-weight:600}.wf-tbl td.wf-lbl{text-align:center;color:#6b7280;font-weight:400;font-size:12px}",
     ".wf-form{display:inline-flex;gap:3px}.wf-form i{font-style:normal;width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff}",

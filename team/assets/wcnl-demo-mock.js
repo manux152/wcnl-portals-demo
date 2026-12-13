@@ -210,6 +210,32 @@
     }
     return { success: false, message: "Unknown action" };
   }
+  var GOAL_OV = {}; try { GOAL_OV = JSON.parse(localStorage.getItem("wcnl:demoGoals") || "{}") || {}; } catch (e) {}
+  function matchEvents(act, init, q) {
+    var fl = fixtures.filter(function (f) { return f.status === "completed"; });
+    if (act === "fixtures") {
+      var qq = (q.get("q") || "").toLowerCase(), cid = +(q.get("competition_id") || 0);
+      var list = fl.filter(function (f) { return (!qq || (f.homeTeam.name + " " + f.awayTeam.name).toLowerCase().indexOf(qq) >= 0) && (!cid || f.competition_id === cid); })
+        .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id; }).slice(0, +(q.get("limit") || 60));
+      return { success: true, data: list.map(function (f) { var ev = mockEvents(f).goals; return { id: f.id, date: f.date, home: f.homeTeam.name, away: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore,
+        competition: f.division, goals: ev.length, assists: ev.filter(function (g) { return g.assistId; }).length }; }) };
+    }
+    var fid = act === "save" ? +(bodyOf(init).fixture_id || 0) : +(q.get("id") || 0), f = fl.filter(function (x) { return x.id === fid; })[0];
+    if (!f) return { success: false, message: "Match not found", _status: 404 };
+    function sq(tid) { return players.filter(function (p) { return p.team_id === tid; }).map(function (p) { return { id: p.id, name: p.name, position: p.position }; }); }
+    var home = sq(f.home_team_id), away = sq(f.away_team_id);
+    if (act === "save") {
+      var b = bodyOf(init), ids = { home: home.map(function (p) { return p.id; }), away: away.map(function (p) { return p.id; }) }, rows = [];
+      for (var i = 0; i < (b.goals || []).length; i++) { var g = b.goals[i], side = g.team === "away" ? "away" : "home", pid = +g.player_id || 0, aid = +g.assist_player_id || 0;
+        if (pid && ids[side].indexOf(pid) < 0) return { success: false, message: "A scorer isn't in the " + (side === "home" ? f.homeTeam.name : f.awayTeam.name) + " squad.", _status: 422 };
+        if (aid && ids[side].indexOf(aid) < 0) return { success: false, message: "An assist must come from the scoring team (" + (side === "home" ? f.homeTeam.name : f.awayTeam.name) + ").", _status: 422 };
+        if (aid && aid === pid) return { success: false, message: "A player can't assist their own goal.", _status: 422 };
+        rows.push({ id: +g.id || 0, team: side, player_id: pid || null, minute: Math.max(0, Math.min(130, +g.minute || 0)), assist_player_id: aid || null }); }
+      GOAL_OV[fid] = rows; try { localStorage.setItem("wcnl:demoGoals", JSON.stringify(GOAL_OV)); } catch (e) {}
+    }
+    return { success: true, message: act === "save" ? "Saved" : null, data: { fixture: { id: f.id, date: f.date, home: f.homeTeam.name, away: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore },
+      goals: mockEvents(f).goals.map(function (g) { return { id: g.id, team: g.side, minute: g.minute, player_id: g.playerId, assist_player_id: g.assistId || null }; }), squads: { home: home, away: away } } };
+  }
   function mockEvents(mf) {
     function squad(tid) { return players.filter(function (p) { return p.team_id === tid; }); }
     var goals = [], cards = [];
@@ -220,6 +246,12 @@
         var cp = sq[(mf.id + si) % sq.length]; cards.push({ playerId: cp.id, player: cp.name, teamId: x[1], side: x[0], card: "yellow", minute: 30 + ((mf.id * 13 + si * 17) % 55) });
       });
       if (mf.id % 2) { var rp = squad(mf.away_team_id)[1]; cards.push({ playerId: rp.id, player: rp.name, teamId: mf.away_team_id, side: "away", card: "red", minute: 78 }); }
+      goals.forEach(function (g, i) { g.id = mf.id * 100 + i; var ap = demoAssist(g, mf, g.teamId); if (ap) { g.assistId = ap.id; g.assist = ap.name; } });
+      var ov = GOAL_OV[mf.id];
+      if (ov) goals = ov.map(function (o, i) {
+        var tid = o.team === "away" ? mf.away_team_id : mf.home_team_id, p = players.filter(function (x) { return x.id === +o.player_id; })[0], a = players.filter(function (x) { return x.id === +o.assist_player_id; })[0];
+        return { id: o.id || mf.id * 100 + 50 + i, playerId: p ? p.id : null, player: p ? p.name : "Unknown", teamId: tid, side: o.team === "away" ? "away" : "home", minute: +o.minute || 0, type: "regular", assistId: a ? a.id : null, assist: a ? a.name : null };
+      });
       goals.sort(function (a, b) { return a.minute - b.minute; }); cards.sort(function (a, b) { return a.minute - b.minute; });
     }
     return { goals: goals, cards: cards };
@@ -265,7 +297,7 @@
       var sc = {}, as = {}, cards = { yellow: 0, red: 0 }, cs = 0, big = null;
       played.forEach(function (f) {
         var ev = mockEvents(f); ev.goals.forEach(function (g) { if (g.teamId === tid) { sc[g.playerId] = sc[g.playerId] || { id: g.playerId, name: g.player, goals: 0 }; sc[g.playerId].goals++;
-          var ap = demoAssist(g, f, tid); if (ap) { as[ap.id] = as[ap.id] || { id: ap.id, name: ap.name, assists: 0 }; as[ap.id].assists++; } } });
+          var ap = g.assistId ? { id: g.assistId, name: g.assist } : null; if (ap) { as[ap.id] = as[ap.id] || { id: ap.id, name: ap.name, assists: 0 }; as[ap.id].assists++; } } });
         ev.cards.forEach(function (c) { if (c.teamId === tid) cards[c.card]++; });
         var b = brief(f), p2 = b.score.split("–").map(Number); if (!p2[1]) cs++; if (p2[0] > p2[1] && (!big || p2[0] - p2[1] > big.margin)) { big = b; big.margin = p2[0] - p2[1]; }
         ofx.push(f);
@@ -286,7 +318,7 @@
       var b = brief(f), p2 = b.score.split("–").map(Number); overall.played++; overall.gf += p2[0]; overall.ga += p2[1];
       if (b.result === "W") { overall.wins++; overall.points += 3; } else if (b.result === "D") { overall.draws++; overall.points++; } else overall.losses++;
       mockEvents(f).goals.forEach(function (g) { if (g.teamId === tid) { all[g.playerId] = all[g.playerId] || { id: g.playerId, name: g.player, goals: 0 }; all[g.playerId].goals++;
-        var ap = demoAssist(g, f, tid); if (ap) { alla[ap.id] = alla[ap.id] || { id: ap.id, name: ap.name, assists: 0 }; alla[ap.id].assists++; } } });
+        var ap = g.assistId ? { id: g.assistId, name: g.assist } : null; if (ap) { alla[ap.id] = alla[ap.id] || { id: ap.id, name: ap.name, assists: 0 }; alla[ap.id].assists++; } } });
     });
     overall.gd = overall.gf - overall.ga; overall.form = ofx.slice(0, 5).map(function (f) { return brief(f).result; });
     overall.topScorers = Object.keys(all).map(function (k) { return all[k]; }).sort(function (a, b) { return b.goals - a.goals; }).slice(0, 5);
@@ -430,6 +462,7 @@
           headToHead: fixtures.filter(function (f) { return f.id !== mf.id && f.status === "completed" && pair.indexOf(f.home_team_id) >= 0 && pair.indexOf(f.away_team_id) >= 0; })
             .map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
       case "team_portal.php": return teamPortalPublic(q);
+      case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);
       case "settings.php":

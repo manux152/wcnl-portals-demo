@@ -138,7 +138,8 @@
         gSec.appendChild(el("div", { class: "wf-two" }, ["home", "away"].map(function (side) {
           var list = goals.filter(function (g) { return g.side === side; });
           return el("div", { class: "wf-col wf-" + side }, [el("strong", { text: side === "home" ? H : A })].concat(
-            list.length ? list.map(function (g) { return el("div", { class: "wf-ev" }, [el("span", { class: "wf-min", text: g.minute + "'" }), "⚽ ", pl(g.player, g.playerId), g.type && /pen/i.test(g.type) ? " (pen)" : g.type && /own/i.test(g.type) ? " (og)" : ""]); })
+            list.length ? list.map(function (g) { return el("div", { class: "wf-ev" }, [el("span", { class: "wf-min", text: g.minute + "'" }), "⚽ ", pl(g.player, g.playerId), g.type && /pen/i.test(g.type) ? " (pen)" : g.type && /own/i.test(g.type) ? " (og)" : "",
+              g.assist ? el("span", { class: "wf-ast" }, [" · assist ", pl(g.assist, g.assistId)]) : null]); })
               : [el("div", { class: "wf-muted", text: "—" })]));
         })));
       } else gSec.appendChild(el("p", { class: "wf-muted", text: f.homeScore != null ? "No goal details were recorded for this match." : "Goals and scorers appear here once the match report is in." }));
@@ -251,7 +252,7 @@
     ".wf-bar{display:flex;height:12px;border-radius:999px;overflow:hidden;background:#e5e7eb}.wf-bar span{display:block;height:100%}",
     ".wf-w{background:#16a34a}.wf-d{background:#9ca3af}.wf-l{background:#dc2626}",
     ".wf-legend{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}.wf-legend b{font-size:15px}",
-    ".wf-tw{color:#15803d}.wf-td{color:#6b7280}.wf-tl{color:#b91c1c}",
+    ".wf-ast{color:#6b7280;font-size:.92em}.wf-tw{color:#15803d}.wf-td{color:#6b7280}.wf-tl{color:#b91c1c}",
     ".wf-actions{display:flex;justify-content:center}",
     ".wf-btn{padding:7px 18px;border-radius:999px;border:1px solid hsl(var(--border,214 32% 91%));background:transparent;color:inherit;font-weight:600;cursor:pointer}.wf-btn:hover{background:rgba(65,105,225,.08)}",
     ".wf-more{display:grid;gap:14px;padding-top:4px}.wf-more[hidden]{display:none}",

@@ -82,7 +82,7 @@
     var team = el("select", { class: "wg-in wph-in" });
     var q = el("input", { type: "search", class: "wg-in wph-in", placeholder: "Search a player…" });
     var box = el("div", {}, [el("p", { class: "wa-muted", text: "Loading teams…" })]);
-    root.appendChild(el("p", { class: "wa-muted", text: "Add a profile photo for each player. It shows to the left of their name across the website and team portals: Top scorers, Top assists, MVP, squads and Top Performers. Players without a photo show their initials. Square, face-centred photos look best; you can crop and zoom before it uploads." }));
+    root.appendChild(el("p", { class: "wa-muted", text: "Add a profile photo for each player. It shows to the left of their name across the website and team portals: Top scorers, Top assists, MVP, squads and Top Performers. Players without a photo show their initials. Square, face-centred photos look best. Every photo opens in the Photo Studio first, where you can crop, adjust, add a filter or remove the background." }));
     root.appendChild(el("div", { class: "wph-bar" }, [team, q]));
     root.appendChild(box);
     var t = null;

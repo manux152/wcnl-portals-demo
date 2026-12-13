@@ -156,6 +156,7 @@
         var base = canvas(img.naturalWidth * s0, img.naturalHeight * s0);
         base.getContext("2d").drawImage(img, 0, 0, base.width, base.height);
         try { base.getContext("2d").getImageData(0, 0, 1, 1); } catch (e) { alert("This picture is stored on another website, so it can't be edited here. Download it and upload it instead."); return resolve(null); }
+        var srcAlpha = (function () { var t = canvas(Math.min(200, base.width), Math.min(200, base.height)); t.getContext("2d").drawImage(base, 0, 0, t.width, t.height); var d = t.getContext("2d").getImageData(0, 0, t.width, t.height).data; for (var i = 3; i < d.length; i += 4) if (d[i] < 250) return true; return false; })();
         var st = { base: base, mask: null, adj: { exp: 0, bri: 0, con: 0, sat: 0, warm: 0, vig: 0, sharp: 0 }, filter: "none", bg: { mode: "keep", color: "#ffffff", img: null } };
         var orig = { base: clone(base) };
         var hist = [], fut = [];
@@ -174,7 +175,8 @@
           el("div", { class: "wps-title" }, [el("strong", { text: "Photo Studio" }), el("span", { text: opts.title || "" })]),
           el("div", { class: "wps-tb" }, [bUndo, bRedo, bCmp,
             el("button", { type: "button", class: "wps-btn", text: "Reset", onclick: function () { if (!confirm("Undo every change to this picture?")) return; commit(); st.base = clone(orig.base); st.mask = null; st.adj = { exp: 0, bri: 0, con: 0, sat: 0, warm: 0, vig: 0, sharp: 0 }; st.filter = "none"; st.bg = { mode: "keep", color: "#ffffff", img: null }; baseChanged(); syncControls(); } }),
-            el("button", { type: "button", class: "wps-btn", text: "Cancel", onclick: function () { close(null); } }),
+            opts.allowOriginal ? el("button", { type: "button", class: "wps-btn", text: "Use original", title: "Upload the picture as it is", onclick: function () { close(W.STUDIO_ORIGINAL); } }) : null,
+            el("button", { type: "button", class: "wps-btn", text: opts.cancelText || "Cancel", onclick: function () { close(null); } }),
             el("button", { type: "button", class: "wps-btn wps-go", text: "Done", onclick: function () { close(exportImage()); } })])
         ]);
         var tabs = el("div", { class: "wps-tabs", role: "tablist" }), panel = el("div", { class: "wps-panel" });
@@ -237,7 +239,7 @@
           var src = canvas(w, h); src.getContext("2d").imageSmoothingQuality = "high"; src.getContext("2d").drawImage(st.base, 0, 0, w, h);
           var msk = null; if (st.mask) { msk = canvas(w, h); msk.getContext("2d").drawImage(st.mask, 0, 0, w, h); }
           var out = canvas(w, h); render(out, src, msk, false);
-          var alpha = st.mask && (st.bg.mode === "keep" || st.bg.mode === "transparent");
+          var alpha = (st.mask || srcAlpha) && (st.bg.mode === "keep" || st.bg.mode === "transparent" || !st.mask);
           var url = alpha ? out.toDataURL("image/png") : out.toDataURL("image/jpeg", 0.9);
           if (url.length > 5.2e6) url = alpha ? (function () { var c2 = canvas(w * 0.7, h * 0.7); c2.getContext("2d").drawImage(out, 0, 0, c2.width, c2.height); return c2.toDataURL("image/png"); })() : out.toDataURL("image/jpeg", 0.8);
           return url;
@@ -482,6 +484,27 @@
     return "#" + [f(r), f(g), f(b)].map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join("");
   }
   W.shade = shade;
+  W.STUDIO_ORIGINAL = "__original__";
+
+  // Every image upload in this portal goes through the Photo Studio (wcnl-media-editor.js calls WCNL.editImage
+  // for file pickers and drag & drop). Resolves to the edited File, the original File ("Use original") or null (cancel).
+  function dataUrlToFile(url, name) {
+    var m = /^data:([^;]+);base64,(.*)$/.exec(url); if (!m) return null;
+    var bin = atob(m[2]), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    var ext = m[1] === "image/png" ? ".png" : ".jpg", base = String(name || "image").replace(/\.[^.]+$/, "");
+    try { return new File([u8], base + ext, { type: m[1], lastModified: Date.now() }); } catch (e) { var b = new Blob([u8], { type: m[1] }); b.name = base + ext; return b; }
+  }
+  W.editImage = function (file, o) {
+    o = o || {};
+    if (!file || !/^image\/(jpeg|png|webp|bmp)$/i.test(file.type || "")) return Promise.resolve(file);
+    return W.readFile(file).then(function (url) {
+      return W.photoStudio(url, { title: (o.count > 1 ? "Image " + o.index + " of " + o.count + " · " : "") + (file.name || ""), allowOriginal: true, cancelText: o.allowCancel === false ? "Close" : "Cancel upload" });
+    }).then(function (r) {
+      if (r === W.STUDIO_ORIGINAL) return file;
+      if (r == null) return o.allowCancel === false ? file : null;
+      return dataUrlToFile(r, file.name) || file;
+    }, function () { return file; });
+  };
 
   var styled = false;
   function addCss() {

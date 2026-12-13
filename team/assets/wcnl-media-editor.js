@@ -209,7 +209,7 @@
       });
     }).catch(function () { return file; });
   }
-  W.editImage = editImage;
+  W.editImage = editImage; W.editImageClassic = editImage;   // wcnl-photo-studio.js replaces W.editImage with the Photo Studio where it is loaded
 
   function editAll(files) {
     var list = Array.prototype.slice.call(files), out = [], i = 0, n = list.filter(editable).length, k = 0;
@@ -218,7 +218,7 @@
       var f = list[i++];
       if (!editable(f)) { out.push(f); return next(); }
       k++;
-      return editImage(f, { index: k, count: n }).then(function (r) { if (r === null) return null; out.push(r); return next(); });
+      return (W.editImage || editImage)(f, { index: k, count: n }).then(function (r) { if (r === null) return null; out.push(r); return next(); });
     }
     return next();
   }

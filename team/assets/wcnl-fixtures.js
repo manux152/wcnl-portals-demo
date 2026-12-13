@@ -213,12 +213,20 @@
           sub = "Before kick-off · " + (fav === act ? "the favourite outcome happened" : "an upset against the prediction");
         }
         pred.appendChild(el("div", { class: "wf-pred-head" }, [el("span", { text: done ? "Pre-match prediction" : "Prediction" }), el("small", { class: "wf-muted", text: sub })]));
-        pred.appendChild(el("div", { class: "wf-bar", role: "img", "aria-label": H + " win " + p.home + "%, draw " + p.draw + "%, " + A + " win " + p.away + "%" }, [
-          el("span", { class: "wf-w", style: "width:" + p.home + "%" }), el("span", { class: "wf-d", style: "width:" + p.draw + "%" }), el("span", { class: "wf-l", style: "width:" + p.away + "%" })]));
+        // On a team portal the bar is from that team's point of view: its win in green, its loss in red.
+        var flip = false;
+        if ((window.WNCL_CONFIG || {}).PORTAL === "team") {
+          var slugOf = function (n) { return String(n || "").toLowerCase().trim().replace(/\s+/g, "-").replace(/[^\w-]+/g, "").replace(/-+/g, "-"); };
+          var seg = location.pathname.slice(((window.__WCNL_BASENAME || "").replace(/\/$/, "")).length).split("/").filter(Boolean)[0] || "";
+          flip = !!seg && slugOf(A) === seg && slugOf(H) !== seg;
+        }
+        var g = flip ? { pct: p.away, name: A } : { pct: p.home, name: H }, r = flip ? { pct: p.home, name: H } : { pct: p.away, name: A };
+        pred.appendChild(el("div", { class: "wf-bar", role: "img", "aria-label": g.name + " win " + g.pct + "%, draw " + p.draw + "%, " + r.name + " win " + r.pct + "%" }, [
+          el("span", { class: "wf-w", style: "width:" + g.pct + "%" }), el("span", { class: "wf-d", style: "width:" + p.draw + "%" }), el("span", { class: "wf-l", style: "width:" + r.pct + "%" })]));
         pred.appendChild(el("div", { class: "wf-legend" }, [
-          el("span", { class: "wf-tw" }, [el("b", { text: p.home + "%" }), " " + H + " win"]),
+          el("span", { class: "wf-tw" }, [el("b", { text: g.pct + "%" }), " " + g.name + " win"]),
           el("span", { class: "wf-td" }, [el("b", { text: p.draw + "%" }), " Draw"]),
-          el("span", { class: "wf-tl" }, [el("b", { text: p.away + "%" }), " " + A + " win"])]));
+          el("span", { class: "wf-tl" }, [el("b", { text: r.pct + "%" }), " " + r.name + " win"])]));
       });
     }
 

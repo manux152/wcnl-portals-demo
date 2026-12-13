@@ -108,7 +108,7 @@
     });
   });
   var standings = Object.keys(tbl).map(function (k) { var r = tbl[k], t = teams[r.id - 1];
-    t.wins = r.wins; t.draws = r.draws; t.losses = r.losses; t.points = r.points;
+    t.wins = r.wins; t.draws = r.draws; t.losses = r.losses; t.points = r.points; t.played = r.played; t.goalsFor = r.goalsFor; t.goalsAgainst = r.goalsAgainst; t.goalDifference = r.goalsFor - r.goalsAgainst;
     r.matches_played = r.games_played = r.played; r.goals_for = r.goalsFor; r.goals_against = r.goalsAgainst; r.goalDifference = r.goal_difference = r.goalsFor - r.goalsAgainst;
     r.form = r.res.slice(-5).reverse().join(""); delete r.res; r.position = 0; return r; });
   standings.reverse(); // deliberately out of order: the site ranks them

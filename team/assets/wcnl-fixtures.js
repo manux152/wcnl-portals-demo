@@ -260,6 +260,8 @@
     ".wf-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}",
     ".wf-btn{padding:7px 18px;border-radius:999px;border:1px solid hsl(var(--border,214 32% 91%));background:transparent;color:inherit;font-weight:600;cursor:pointer}.wf-btn:hover{background:rgba(65,105,225,.08)}",
     ".wf-more{display:grid;gap:14px;padding-top:4px}.wf-more[hidden]{display:none}.wf-pred[hidden]{display:none!important}",
+    ".wf-root{min-width:0;max-width:100%}.wf-more,.wf-pred{grid-template-columns:minmax(0,1fr);min-width:0}.wf-more>*,.wf-pred>*{min-width:0}.wf-ev{flex-wrap:wrap;overflow-wrap:break-word}.wf-tbl{table-layout:fixed}.wf-tbl th{overflow-wrap:break-word}.wf-tbl td.wf-lbl{width:38%}",
+    "@media(max-width:480px){.wf-tbl th,.wf-tbl td{padding:4px 3px;font-size:12px}.wf-legend{font-size:12px}.wf-legend b{font-size:14px}}",
     ".wf-sec h4{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280}",
     ".wf-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wf-col{display:grid;gap:4px;align-content:start}.wf-col strong{font-size:13px}",
     ".wf-ev{display:flex;align-items:center;gap:4px}.wf-min{display:inline-block;min-width:34px;font-weight:700;color:#4169E1;font-variant-numeric:tabular-nums}",
@@ -267,7 +269,7 @@
     ".wf-link{color:inherit;text-decoration:none;text-underline-offset:2px}",
     ".wf-tbl{width:100%;border-collapse:collapse}.wf-tbl th{font-size:13px;padding:4px 6px}.wf-tbl th:first-child,.wf-tbl td:first-child{text-align:left}.wf-tbl th:last-child,.wf-tbl td:last-child{text-align:right}",
     ".wf-tbl td{padding:5px 6px;border-top:1px solid rgba(0,0,0,.06);font-variant-numeric:tabular-nums;font-weight:600}.wf-tbl td.wf-lbl{text-align:center;color:#6b7280;font-weight:400;font-size:12px}",
-    ".wf-form{display:inline-flex;gap:3px}.wf-form i{font-style:normal;width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff}",
+    ".wf-form{display:inline-flex;flex-wrap:wrap;gap:3px;max-width:100%}.wf-form i{font-style:normal;width:18px;height:18px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff}",
     ".wf-W{background:#16a34a}.wf-D{background:#9ca3af}.wf-L{background:#dc2626}",
     ".wf-ul{margin:0;padding-left:18px}.wf-rep{text-align:center}",
     "@media (max-width:520px){.wf-two{grid-template-columns:1fr}}"

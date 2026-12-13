@@ -148,7 +148,7 @@
     ".wfa-set input[type=search],.wfa-set input[type=datetime-local],.wfa-set select{width:100%;padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px;color-scheme:light dark}",
     "html.dark .wfa-set select option{background:#111827}.wfa-set .wa-grid{align-items:start}",
     ".wfa-h{display:flex;justify-content:space-between;align-items:center;gap:10px}.wfa-h h2{margin:0}",
-    ".wfa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:12px}",
+    ".wfa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;margin-top:12px}",
     ".wfa-poll{border:1px solid hsl(var(--border,214 32% 91%));border-top:4px solid #c9a227;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}",
     ".wfa-ph{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.wfa-tot{font-weight:800;color:#0a1f44;white-space:nowrap}html.dark .wfa-tot{color:#e9c84a}",
     ".wfa-res{list-style:none;margin:0;padding:0;display:grid;gap:6px}.wfa-res li{display:grid;grid-template-columns:26px minmax(120px,1.2fr) 1fr auto;align-items:center;gap:10px;font-size:14px}",
@@ -162,7 +162,8 @@
     ".wfa-chip button{border:0;background:rgba(255,255,255,.2);color:#fff;width:20px;height:20px;border-radius:50%;cursor:pointer}",
     ".wfa-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid hsl(var(--border,214 32% 91%))}.wfa-more{padding:4px 0 14px}",
     "html.dark .wfa-pos,html.dark .wfa-bar{background:#1f2937;color:#cbd5e1}html.dark .wfa-bar span{background:#7aa2f7}",
-    "@media(max-width:640px){.wfa-res li{grid-template-columns:24px 1fr auto}.wfa-res .wfa-bar{grid-column:2/4}}"
+    ".wa-page .wa-card{min-width:0}.wfa-row{flex-wrap:wrap}.wfa-row>.wfa-who{flex:1 1 180px;min-width:0}.wfa-who strong,.wfa-who span{overflow-wrap:break-word}",
+    "@media(max-width:640px){.wfa-res li{grid-template-columns:24px minmax(0,1fr) auto}.wfa-res .wfa-bar{grid-column:2/4}.wfa-who strong{white-space:normal}}"
   ].join("\n");
   var Comp = null;
   window.__wcnlAdminFanVotePage = function (React, J) {

@@ -62,6 +62,7 @@
     ".ws-ebar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;margin:-6px 0 10px;background:hsl(var(--background,0 0% 100%));border-bottom:1px solid hsl(var(--border,214 32% 91%))}",
     ".ws-ebar .sp{flex:1}.ws-status{font-size:13px;color:hsl(var(--muted-foreground,215 16% 47%))}.ws-status.dirty{color:#b45309}.ws-status.ok{color:#15803d}.ws-status.err{color:#b91c1c}",
     ".ws-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;align-items:start}@media(max-width:1100px){.ws-grid{grid-template-columns:1fr}}",
+    ".ws-hint{margin:8px 2px 0;font-size:12.5px;color:hsl(var(--muted-foreground,215 16% 47%))}.ws-blocks{max-width:190px!important;font-weight:600}",
     ".ws-title{width:100%;border:0;border-bottom:2px solid transparent;background:transparent;color:inherit;font-family:inherit;font-size:30px;font-weight:700;line-height:1.25;padding:6px 2px;outline:none}.ws-title:focus{border-bottom-color:#c9a227}@media (max-width:640px){.ws-title{font-size:22px}}",
     ".ws-ex-in{width:100%;box-sizing:border-box;border:1px solid hsl(var(--border,214 32% 91%));border-radius:10px;background:hsl(var(--card,0 0% 100%));color:inherit;font-family:inherit;font-size:16px;line-height:1.5;padding:10px 12px;resize:vertical;min-height:64px;margin:8px 0 12px}",
     ".ws-count{font-size:12px;color:hsl(var(--muted-foreground,215 16% 47%));text-align:right;margin:-8px 0 8px}.ws-count.warn{color:#b45309}",
@@ -210,11 +211,17 @@
     }
 
     function aboutTemplate() {
+      var B = {}; (W.writerBlocks || []).forEach(function (b) { B[b.id] = b.html; });
       return { id: 0, slug: "about", state: "draft", title: "About the Western Conference", excerpt: "Who we are, what we stand for and how the league works.", seo: {},
         content: "<h2>Who we are</h2><p>The Western Conference brings together clubs from across the region in a four-tier league pyramid, from the Premier Division to Division Three, with promotion and relegation every season.</p>" +
+          (B.stats || "") +
           "<div class=\"ww-callout ww-gold\"><p><strong>Our mission:</strong> grow football in the west, from grassroots to the top flight, with fair play at the heart of every match.</p></div>" +
-          "<h2>How the league works</h2><ul><li>Premier Division: top four qualify for continental places, bottom three are relegated.</li><li>Lower divisions: promotion, play-offs and relegation zones.</li><li>Cup competitions run alongside the league season.</li></ul>" +
-          "<h2>Contact</h2><p>For registrations, sponsorship or media requests, use the <a href=\"/contact\">contact page</a>.</p>" };
+          "<h2>What we stand for</h2>" + (B.cards || "") +
+          "<h2>Our story</h2>" + (B.timeline || "") +
+          "<h2>The league pyramid</h2><p>Finish in the top places to go up, avoid the bottom places to stay up. Pick a division to see its clubs.</p>" + (B.divisions || "") +
+          "<h2>Season stars</h2>" + (B.leaders || "") +
+          "<h2>Our clubs</h2>" + (B.teams || "") +
+          "<h2>Questions</h2>" + (B.faq || "") + (B.cta || "") };
     }
 
     /* ---------------- categories ---------------- */
@@ -283,8 +290,14 @@
       var ex = el("textarea", { class: "ws-ex-in", placeholder: isNews ? "Standfirst: one or two sentences that sum up the story (shown under the headline and in lists)" : "Short summary (shown in page lists and search results)", "aria-label": "Summary", maxlength: "600" }); ex.value = d.excerpt || "";
       var exCount = el("div", { class: "ws-count" });
       var writer = W.Writer({ value: d.content, mode: isNews ? "article" : "page", minHeight: 460, label: isNews ? "Article text" : "Page content", placeholder: isNews ? "Write your story… Tip: type ## and a space for a heading, paste a YouTube link to embed a video." : "Write the page…",
+        extraTools: (W.writerBlocks || []).length ? [(function () {
+          var s = el("select", { class: "ww-sel ws-blocks", title: "Insert an interactive block", "aria-label": "Insert an interactive block" },
+            [el("option", { value: "", text: "＋ Interactive block" })].concat(W.writerBlocks.map(function (b) { return el("option", { value: b.id, text: b.label }); })));
+          s.addEventListener("change", function () { var b = W.writerBlocks.filter(function (x) { return x.id === s.value; })[0]; s.value = ""; if (b && writer) { writer.insertHTML(b.html); touch(); } });
+          return s; })()] : null,
         onChange: function () { touch(); }, onSave: function () { save(choice()); } });
-      var main = el("div", {}, [title, titleCount, ex, exCount, writer.el]);
+      var main = el("div", {}, [title, titleCount, ex, exCount, writer.el,
+        !isNews ? el("p", { class: "ws-hint", text: "Tip: “＋ Interactive block” adds live league numbers, a divisions explorer, a club logo wall, season stars, a timeline, an FAQ accordion, value cards or a call to action. Dashed blocks fill in automatically on the website; the others you can edit like normal text." }) : null]);
 
       /* side panels */
       function panel(name, open, kids) { var p = el("details", { class: "ws-panel" }, [el("summary", { text: name }), el("div", { class: "ws-pb" }, kids)]); if (open) p.open = true; return p; }

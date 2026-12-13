@@ -800,6 +800,10 @@
       case "pages.php": return publicPages(q);
       case "wcnl_editor.php": return editorApi(act, init, q);
       case "fan_vote.php": return fanVote(q.get("action") || "current", init, q);
+      case "about_data.php":
+        var dn = fixtures.filter(function (f) { return f.status === "completed" && f.homeScore != null; }), gl = 0; dn.forEach(function (f) { gl += f.homeScore + f.awayScore; });
+        return { success: true, data: { clubs: teams.length, players: players.length, matches: dn.length, goals: gl,
+          divisions: DIVS.map(function (d) { return { name: d.name, teams: teams.filter(function (t) { return t.division === d.name; }).map(function (t) { return { id: t.id, name: t.name, logo: t.logo || "" }; }) }; }) } };
       case "fan_vote_admin.php": return fanVoteAdmin(q.get("action") || "overview", init, q);
       case "competitions.php": return { success: true, data: DIVS.map(function (d) { return { id: 10 + d.id, name: d.name + " 2026", type: "league", status: "active", season: "2026", teams_count: d.size, division: d.name, level: d.level }; })
         .concat([{ id: 2, name: CUP, type: "cup", status: "active", season: "2026", teams_count: 6 }], RR.map(function (c) { return { id: c.id, name: c.name, type: c.type, status: c.id === 3 ? "active" : "completed", season: c.id === 3 ? "2026" : "2025", teams_count: c.id === 3 ? 16 : 8 }; })) };

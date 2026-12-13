@@ -102,7 +102,7 @@
               if (STYLES.test(k) && !/expression|url\(|javascript/i.test(v) && !/mso-/i.test(k)) keep.push(k + ":" + v); });
             if (keep.length) c.setAttribute("style", keep.join(";")); else c.removeAttribute("style");
           }
-          if (n === "contenteditable" && !(c.classList && c.classList.contains("ww-video"))) c.removeAttribute(a.name);
+          if (n === "contenteditable" && !(c.classList && (c.classList.contains("ww-video") || c.classList.contains("ww-auto")))) c.removeAttribute(a.name);
         });
         if (tag === "A") { if (c.getAttribute("target") === "_blank") c.setAttribute("rel", "noopener noreferrer"); }
         if (tag === "SPAN" && !c.attributes.length) { walk(c); unwrap(c); return; }
@@ -114,6 +114,19 @@
     return out.trim();
   }
   W.sanitizeHTML = sanitize;
+  /* Interactive blocks for pages (About etc.). "ww-auto" blocks are filled with live data on the website;
+     the others are normal editable content that the website turns interactive (timeline, FAQ accordion, cards). */
+  function autoBlock(kind, icon, title, text) { return '<div class="ww-auto ww-auto-' + kind + '" contenteditable="false"><p><strong>' + icon + " " + title + "</strong><br>" + text + "</p></div><p><br></p>"; }
+  W.writerBlocks = [
+    { id: "stats", label: "Live league numbers", html: autoBlock("stats", "📊", "Live league numbers", "Clubs, players, matches played and goals, counted up live on the website.") },
+    { id: "divisions", label: "Divisions explorer", html: autoBlock("divisions", "🏆", "Divisions explorer", "A tab for each division with its clubs and logos, linking to each team portal.") },
+    { id: "teams", label: "Club logo wall", html: autoBlock("teams", "🛡️", "Club logo wall", "Every club's logo, linking to its team portal.") },
+    { id: "leaders", label: "Season stars", html: autoBlock("leaders", "⭐", "Season stars", "Top scorer, top assists and MVP, with a link to the Fan Vote.") },
+    { id: "timeline", label: "Timeline", html: '<div class="ww-timeline"><div class="ww-tl-item"><h4>2018</h4><p>The league is founded with 12 clubs from across the west.</p></div><div class="ww-tl-item"><h4>2021</h4><p>Division One and Division Two are added, with promotion and relegation.</p></div><div class="ww-tl-item"><h4>2026</h4><p>Four divisions, a cup competition and a new home for fans online.</p></div></div><p><br></p>' },
+    { id: "faq", label: "FAQ (questions & answers)", html: '<div class="ww-faq"><div class="ww-faq-item"><h4>How does a club join the league?</h4><p>Contact the league office before the registration deadline. New clubs start in the lowest division.</p></div><div class="ww-faq-item"><h4>How are promotion and relegation decided?</h4><p>By final league position. Each division\'s zones are shown on the Standings page.</p></div><div class="ww-faq-item"><h4>How can I become a referee?</h4><p>Send us your details through the contact page and we will invite you to the next training day.</p></div></div><p><br></p>' },
+    { id: "cards", label: "Value cards", html: '<div class="ww-cards"><div class="ww-card"><h4>⚽ Fair play</h4><p>Respect for opponents, officials and fans in every match.</p></div><div class="ww-card"><h4>🌱 Grassroots</h4><p>A path for every player, from the local pitch to the top flight.</p></div><div class="ww-card"><h4>🤝 Community</h4><p>Clubs at the heart of their towns, bringing people together.</p></div></div><p><br></p>' },
+    { id: "cta", label: "Call to action", html: '<div class="ww-cta"><h3>Join the league</h3><p>Clubs, players, referees, volunteers and sponsors: there is a place for you.</p><p><a class="ww-btn" href="/contact">Contact the league</a></p></div><p><br></p>' }
+  ];
 
   function fromWord(html) {
     // Microsoft Word / Google Docs clean-up before the general sanitizer
@@ -186,6 +199,11 @@
     ".ww-video{position:relative;padding-top:56.25%;margin:1.2em 0;border-radius:10px;overflow:hidden;background:#000}.ww-video iframe,.ww-video video{position:absolute;inset:0;width:100%;height:100%;border:0}",
     ".ww-doc .ww-video:after{content:'Video · click to select, Delete to remove';position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:3px 7px;border-radius:5px;pointer-events:none}",
     ".ww-doc .ww-video.ww-sel-img{outline:3px solid #c9a227}",
+    ".ww-doc .ww-auto{margin:1em 0;padding:14px 16px;border:2px dashed #c9a227;border-radius:12px;background:rgba(201,162,39,.08);cursor:pointer;user-select:none}.ww-doc .ww-auto p{margin:0}.ww-doc .ww-auto.ww-sel-img{outline:3px solid #c9a227;border-style:solid}",
+    ".ww-doc .ww-timeline{margin:1em 0;padding-left:18px;border-left:3px solid #c9a227}.ww-doc .ww-tl-item{margin:0 0 12px}.ww-doc .ww-tl-item h4{margin:0;color:#c9a227}",
+    ".ww-doc .ww-faq{margin:1em 0;border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;padding:4px 14px}.ww-doc .ww-faq-item{padding:8px 0;border-bottom:1px dashed hsl(var(--border,214 32% 91%))}.ww-doc .ww-faq-item:last-child{border:0}.ww-doc .ww-faq-item h4{margin:0 0 4px}.ww-doc .ww-faq-item p{margin:0}",
+    ".ww-doc .ww-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:1em 0}.ww-doc .ww-card{padding:12px;border:1px solid hsl(var(--border,214 32% 91%));border-top:3px solid #c9a227;border-radius:10px}.ww-doc .ww-card h4{margin:0 0 4px}.ww-doc .ww-card p{margin:0}",
+    ".ww-doc .ww-cta{margin:1em 0;padding:16px 18px;border-radius:12px;background:#0a1f44;color:#fff}.ww-doc .ww-cta h3{margin:0 0 4px;color:#e9c84a}.ww-doc .ww-cta p{margin:0 0 6px}",
     ".ww-callout{border-radius:10px;padding:.8em 1.1em;margin:1.1em 0;border:1px solid;border-left-width:5px}.ww-callout p:last-child{margin-bottom:0}",
     ".ww-info{background:#eff6ff;border-color:#bfdbfe;border-left-color:#2563eb;color:#1e3a8a}.ww-success{background:#f0fdf4;border-color:#bbf7d0;border-left-color:#16a34a;color:#14532d}",
     ".ww-warning{background:#fffbeb;border-color:#fde68a;border-left-color:#d97706;color:#78350f}.ww-gold{background:#0a1f44;border-color:#0a1f44;border-left-color:#c9a227;color:#fff}",
@@ -442,8 +460,8 @@
       [].forEach.call(doc.querySelectorAll(".ww-cur"), function (x) { x.classList.remove("ww-cur"); });
       ctx.innerHTML = ""; ctx.classList.remove("on");
       if (selImg && doc.contains(selImg)) {
-        var fig = selImg, isVid = fig.classList.contains("ww-video"), img = fig.querySelector("img");
-        ctx.appendChild(el("b", { text: isVid ? "Video" : "Image" }));
+        var fig = selImg, isAuto = fig.classList.contains("ww-auto"), isVid = isAuto || fig.classList.contains("ww-video"), img = fig.querySelector("img");
+        ctx.appendChild(el("b", { text: isAuto ? "Live block (filled in on the website)" : isVid ? "Video" : "Image" }));
         if (!isVid) {
           [["S", "ww-w-s"], ["M", "ww-w-m"], ["L", "ww-w-l"], ["Full", "ww-w-f"]].forEach(function (z) { ctx.appendChild(ctxButton(z[0], function () { fig.classList.remove("ww-w-s", "ww-w-m", "ww-w-l", "ww-w-f"); fig.classList.add(z[1]); }, fig.classList.contains(z[1]))); });
           ctx.appendChild(el("span", { text: " · " }));
@@ -491,10 +509,10 @@
     doc.addEventListener("click", function (e) {
       var li = e.target.closest && e.target.closest("ul.ww-check > li");
       if (li && e.offsetX < 22) { li.setAttribute("data-checked", li.getAttribute("data-checked") === "true" ? "false" : "true"); changed(true); e.preventDefault(); return; }
-      var fig = e.target.closest && (e.target.closest("figure") || e.target.closest(".ww-video"));
+      var fig = e.target.closest && (e.target.closest("figure") || e.target.closest(".ww-video") || e.target.closest(".ww-auto"));
       [].forEach.call(doc.querySelectorAll(".ww-sel-img"), function (x) { x.classList.remove("ww-sel-img"); });
       selImg = null;
-      if (fig && (e.target.tagName === "IMG" || fig.classList.contains("ww-video"))) { selImg = fig; fig.classList.add("ww-sel-img"); }
+      if (fig && (e.target.tagName === "IMG" || fig.classList.contains("ww-video") || fig.classList.contains("ww-auto"))) { selImg = fig; fig.classList.add("ww-sel-img"); }
       refreshCtx();
     });
     doc.addEventListener("keydown", function (e) {

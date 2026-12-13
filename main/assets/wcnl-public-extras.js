@@ -6,7 +6,10 @@
  */
 (function () {
   var W = (window.WCNL = window.WCNL || {});
-  var API = ["/api", "/public-portal/api"];
+  var CFG0 = window.WNCL_CONFIG || {};
+  // On a team portal the assistant reads league-wide data from the main site's api and links to the main site.
+  var ON_TEAM = CFG0.PORTAL === "team", MAIN = String(CFG0.MAIN_SITE_BASE || "https://westcnl.com").replace(/\/+$/, "");
+  var API = ON_TEAM ? [MAIN + "/api", "/api"] : ["/api", "/public-portal/api"];
 
   // ---------- shared helpers ----------
   function api(path) {
@@ -16,7 +19,7 @@
       return fetch(API[i++] + path, { headers: { Accept: "application/json" } }).then(function (r) {
         if (r.status === 404 && i < API.length) return next();
         return r.json().then(function (j) { if (!r.ok || (j && j.success === false)) throw new Error((j && j.message) || "HTTP " + r.status); return j; });
-      });
+      }, function (e) { if (i < API.length) return next(); throw e; });   // network / CORS failure: try the next api
     }
     return next();
   }
@@ -61,6 +64,7 @@
     return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "wx-link", text: name });
   }
   function internalLink(path, text) {
+    if (ON_TEAM) return el("a", { href: MAIN + path, class: "wx-link", text: text });
     return el("a", { href: (window.__WCNL_BASENAME || "") + path, class: "wx-link", text: text, onclick: function (e) {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); W.navigate(path);
     } });

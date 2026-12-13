@@ -428,9 +428,140 @@
     if (act === "save_team") { var sv = ptSave(+b.team_id, b); return sv ? { success: true, data: sv, message: "Saved" } : { success: false, message: "Demo storage is full. Try a smaller image." }; }
     return { success: true, data: teams.filter(function (t) { return isAdmin || t.id === own; }).map(function (t) { var p = ptGet(t.id); return { id: t.id, name: t.name, logo: t.logo, slug: t.slug, team_id: t.id, can_grant: isAdmin, allow_theme: p.allow_theme, theme: p.theme, footer: p.footer }; }) };
   }
+  /* ---------- admin portal demo data (added 2026-12-13, admin audit) ---------- */
+  var ADM = { players: [], fixtures: [], disc: null, nextId: 9000 };
+  function admComp(c) {
+    var fl = fixtures.filter(function (f) { return f.competition_id === c.id; }), done = fl.filter(function (f) { return f.status === "completed"; }), tm = {};
+    fl.forEach(function (f) { tm[f.home_team_id] = 1; tm[f.away_team_id] = 1; });
+    var ds = fl.map(function (f) { return f.date; }).sort(), m = function (d) { if (!d) return "Soon"; var x = new Date(d + "T12:00:00"); return x.toLocaleDateString("en-GB", { month: "short", year: "numeric" }); };
+    return { id: c.id, name: c.name, type: c.type, teams: Object.keys(tm).length || c.size || 0, status: c.status, startDate: m(ds[0]), endDate: m(ds[ds.length - 1]), matchesPlayed: done.length, totalMatches: fl.length, hasFixtures: fl.length > 0, season: c.season };
+  }
+  function admComps() {
+    return DIVS.map(function (d) { return { id: 10 + d.id, name: d.name + " 2026", type: "League", status: "active", season: "2026", size: d.size }; })
+      .concat([{ id: 2, name: CUP, type: "Cup", status: "active", season: "2026" }], RR.map(function (c) { return { id: c.id, name: c.name, type: "Cup", status: c.id === 3 ? "active" : "completed", season: c.id === 3 ? "2026" : "2025" }; }))
+      .map(admComp);
+  }
+  function admPlayers() {
+    return players.map(function (p, i) { return { id: p.id, first_name: p.first_name, last_name: p.last_name, name: p.name, team_id: p.team_id, team_name: p.team, position: p.position === "Forward" ? "Striker" : p.position,
+      age: p.age, nationality: "Kenyan", status: i % 11 === 5 ? "pending" : i % 29 === 7 ? "suspended" : "registered", goals: p.goals, appearances: 6 + (p.id % 5) }; }).concat(ADM.players);
+  }
+  function admDisc() {
+    if (ADM.disc) return ADM.disc;
+    var off = ["Red Card", "Yellow Card Accumulation", "Dissent", "Violent Conduct", "Second Yellow Card", "Abusive Language"];
+    ADM.disc = [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { var p = players[(i * 13 + 5) % players.length], ban = i % 3 !== 1;
+      return { id: 500 + i, player: p.name, team: p.team, offense: off[i % off.length], description: "", sanction: ban ? (1 + i % 3) + " Match Ban" : "KSh " + (2000 + i * 500).toLocaleString(), status: i < 3 ? "active" : i < 5 ? "pending" : "served",
+        remainingMatches: ban && i < 3 ? 1 + i % 2 : null, matchDate: new Date(Date.now() - (i * 6 + 2) * 864e5).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }), match: "", issuedBy: "League Disciplinary Committee" }; });
+    return ADM.disc;
+  }
+  function admCalendar(month) {
+    var cd = {}; fixtures.concat(ADM.fixtures).forEach(function (f) { if (f.date.slice(0, 7) !== month) return; var d = +f.date.slice(8, 10); (cd[d] = cd[d] || []).push({ type: f.status === "pending" ? "pending" : "scheduled", count: 1 }); });
+    return cd;
+  }
+  function admDashboard(q) {
+    var now = new Date(), month = q.get("month") || (now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0"));
+    var all = fixtures.concat(ADM.fixtures), up = all.filter(function (f) { return f.status !== "completed" && f.date >= iso(0); }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
+    var months = {}, order = [];
+    all.filter(function (f) { return f.status === "completed" && f.date >= iso(-365); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (f) {
+      var k = f.date.slice(0, 7); if (!months[k]) { months[k] = { month: new Date(f.date + "T12:00:00").toLocaleDateString("en-US", { month: "short" }), matches: 0, goals: 0 }; order.push(k); }
+      months[k].matches++; months[k].goals += (f.homeScore || 0) + (f.awayScore || 0); });
+    var lastRes = all.filter(function (f) { return f.status === "completed"; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    var acts = lastRes.slice(0, 3).map(function (f, i) { return { id: i + 1, type: "fixture", title: "Result confirmed", description: f.home_team_name + " " + f.homeScore + "–" + f.awayScore + " " + f.away_team_name, time: (i + 1) * 3 + " hours ago" }; })
+      .concat([{ id: 7, type: "registration", title: "Player registration submitted", description: players[17].name + " (" + players[17].team + ")", time: "Yesterday" },
+               { id: 8, type: "approval", title: "Team details updated", description: teams[3].name + " updated their home venue", time: "2 days ago" },
+               { id: 9, type: "alert", title: "Suspension issued", description: admDisc()[0].player + ": " + admDisc()[0].sanction, time: "3 days ago" }]);
+    return { success: true, metrics: { totalTeams: teams.length, upcomingFixtures: up.length, pendingApprovals: 4, activeSuspensions: admDisc().filter(function (d) { return d.status === "active"; }).length, unassignedMatches: 3 },
+      activities: acts, calendar: admCalendar(month), nextFixtures: up.slice(0, 3).map(function (f) { return { match: f.home_team_name + " vs " + f.away_team_name, venue: f.venue, date: f.date, time: f.time }; }),
+      chartData: order.map(function (k) { return months[k]; }) };
+  }
+  function admUsers() {
+    return [{ id: 1, username: "demo", email: "admin@example.com", full_name: "Demo Admin", role: "admin", role_key: "admin", role_label: "Main Admin", status: "active", team_id: null, team_name: null, created_at: "2026-01-04 09:12:00", allowed_sections: [] },
+      { id: 2, username: "fixtures.office", email: "fixtures@example.com", full_name: "Grace Atieno", role: "staff", role_key: "fixtures_officer", role_label: "Fixtures Officer", status: "active", team_id: null, team_name: null, created_at: "2026-02-11 10:00:00", allowed_sections: ["fixtures", "venues", "referees"] },
+      { id: 3, username: "media.desk", email: "media@example.com", full_name: "Brian Kiprotich", role: "staff", role_key: "media", role_label: "Media Officer", status: "active", team_id: null, team_name: null, created_at: "2026-03-02 14:20:00", allowed_sections: ["news", "gallery", "sponsors", "community"] }]
+      .concat(teams.slice(0, 6).map(function (t, i) { return { id: 10 + i, username: t.slug + ".manager", email: t.slug.replace(/-/g, "") + "@example.com", full_name: t.manager, role: "team_manager", role_key: "team_manager", role_label: "Team Manager", status: i === 4 ? "inactive" : "active", team_id: t.id, team_name: t.name, created_at: "2026-0" + (i + 1) + "-15 08:00:00", allowed_sections: ["team_portal"] }; }));
+  }
+  function admin(file, q, act, id, init) {
+    var m = (init && init.method) || "GET", b = bodyOf(init);
+    if (m !== "GET") {
+      if (file === "players.php" && m === "POST") { var tt = teams.filter(function (t) { return t.name === b.team; })[0], nm = String(b.name || "").split(" ");
+        ADM.players.unshift({ id: ++ADM.nextId, first_name: nm[0], last_name: nm.slice(1).join(" "), name: b.name, team_id: tt ? tt.id : null, team_name: tt ? tt.name : "Unassigned", position: b.position, age: b.age, nationality: b.nationality, status: b.status || "pending", goals: 0, appearances: 0 });
+        return { success: true, id: ADM.nextId, message: "Player registered (demo: kept until you reload)" }; }
+      if (file === "fixtures.php" && m === "POST") { var hi = teams.findIndex(function (t) { return t.name === b.homeTeam; }), ai = teams.findIndex(function (t) { return t.name === b.awayTeam; });
+        if (hi < 0 || ai < 0) return { success: false, message: "Choose both teams", _status: 400 };
+        var nf = fx(++ADM.nextId, hi, ai, Math.round((new Date(b.date + "T12:00:00") - Date.now()) / 864e5), b.status || "scheduled", null, null); nf.time = b.time || "15:00"; nf.competition_id = b.competition_id || null; if (b.venue) nf.venue = nf.venue_name = b.venue;
+        fixtures.push(nf); return { success: true, id: nf.id }; }
+      if (file === "disciplinary.php" && m === "POST") { var dp = players.filter(function (p) { return p.id === +b.player_id; })[0] || {};
+        admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
+          status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
+        return { success: true, id: ADM.nextId }; }
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings)\.php$/.test(file)) return null;
+      return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
+    }
+    switch (file) {
+      case "dashboard.php": return admDashboard(q);
+      case "competitions.php": if (act === "list") return { success: true, data: admComps() }; return null;
+      case "players.php": if (!q.get("type") && !q.get("team_id")) return { success: true, data: admPlayers() }; return null;
+      case "disciplinary.php": return { success: true, data: admDisc() };
+      case "notifications.php": return { success: true, total_unread: 9, data: [
+        { id: "pending_players", type: "registration", title: "Player registrations", message: "5 players waiting for approval", count: 5, url: "/players?status=pending", icon: "UserCheck", priority: "medium", unread: true },
+        { id: "contact", type: "contact", title: "New messages", message: "2 new contact form messages", count: 2, url: "/contact-submissions?status=new", icon: "Mail", priority: "medium", unread: true },
+        { id: "active_suspensions", type: "disciplinary", title: "Active Suspensions", message: "2 active suspensions", count: 2, url: "/disciplinary?status=active", icon: "AlertTriangle", priority: "low", unread: true }] };
+      case "communications.php":
+        if (act === "unread_summary") return { success: true, data: { unread_count: 2 } };
+        if (act === "list_conversations") return { success: true, data: [
+          { id: 1, type: "channel", title: "League Office", channel_kind: "announcements", last_message: "Fixtures for matchday 14 are now published.", last_message_at: new Date(Date.now() - 36e5).toISOString(), unread_count: 1 },
+          { id: 2, type: "channel", title: "Referees Desk", channel_kind: "officials", last_message: "Please confirm availability for Saturday.", last_message_at: new Date(Date.now() - 864e5).toISOString(), unread_count: 1 },
+          { id: 3, type: "dm", peer_name: teams[0].manager + " (" + teams[0].name + ")", last_message: "Thanks, we have updated the squad list.", last_message_at: new Date(Date.now() - 2 * 864e5).toISOString(), unread_count: 0 }] };
+        if (act === "list_contacts") return { success: true, data: admUsers().slice(1).map(function (u) { return { user_id: u.id, role: u.role, display_name: u.full_name, team_id: u.team_id }; }) };
+        if (act === "list_messages") return { success: true, data: [
+          { id: 1, sender_user_id: 1, sender_name: "Demo Admin", sender_role: "admin", body: "Fixtures for matchday 14 are now published. Please check kick-off times.", created_at: new Date(Date.now() - 2 * 36e5).toISOString() },
+          { id: 2, sender_user_id: 10, sender_name: teams[0].manager, sender_role: "team_manager", body: "Received, thank you. Our home match moves to 16:00?", created_at: new Date(Date.now() - 36e5).toISOString() }] };
+        return { success: true, data: [] };
+      case "approvals.php": var ty = q.get("type") || "team";
+        if (ty === "team") return { success: true, data: [{ id: 1, type: "team", name: "Kakamega Lions FC", submittedBy: "J. Shikuku", date: iso(-2), division: "Division Three", players: 18, documents: ["Registration form", "Kit photos"] }] };
+        if (ty === "player") return { success: true, data: admPlayers().filter(function (p) { return p.status === "pending"; }).slice(0, 5).map(function (p, i) { return { id: 20 + i, type: "player", name: p.name, team: p.team_name, position: p.position, age: p.age, date: iso(-i - 1), transferType: "New Registration" }; }) };
+        return { success: true, data: [] };
+      case "venues.php": return { success: true, data: ["Moi Stadium", "Kisumu Sports Ground", "Bukhungu Stadium", "Kakamega Grounds", "Mumias Complex", "Rapudo Grounds"].map(function (n, i) {
+        return { id: i + 1, name: n, address: ["Kisumu", "Kisumu", "Kakamega", "Kakamega", "Mumias", "Rapudo"][i], capacity: [10000, 3500, 5000, 2000, 2500, 1200][i], pitches: 1 + (i % 2), facilities: ["Floodlights", "Changing rooms", "Parking"].slice(0, 1 + i % 3), rating: 4 - (i % 2) * .5, homeTeam: teams[i].name, upcomingMatches: 2 + i % 3 }; }) };
+      case "officials.php": return { success: true, data: ["James Otieno", "Mary Wanjiku", "Peter Barasa", "Ruth Chebet", "Daniel Ouma"].map(function (n, i) {
+        return { id: i + 1, name: n, email: n.split(" ")[0].toLowerCase() + "@example.com", phone: "+254 7" + (10 + i) + " 000 00" + i, level: ["FIFA", "National", "National", "Regional", "Regional"][i], location: ["Kisumu", "Kakamega", "Bungoma", "Kisumu", "Siaya"][i], experience: (12 - i * 2) + " years", rating: 4.8 - i * .2, matchesThisSeason: 14 - i, availability: i === 3 ? "unavailable" : "available", nextMatch: fixtures[i].home_team_name + " vs " + fixtures[i].away_team_name, nextMatchDate: iso(i + 2), upcomingAssignments: 2, pastMatches: 40 - i * 5 }; }) };
+      case "users.php": if (act === "list_templates") return { success: true, data: [{ id: 1, name: "Fixtures Officer", role_key: "fixtures_officer", allowed_sections: ["fixtures", "venues", "referees"], section_notes: {} }, { id: 2, name: "Media Officer", role_key: "media", allowed_sections: ["news", "gallery", "sponsors", "community"], section_notes: {} }, { id: 3, name: "Team Manager", role_key: "team_manager", allowed_sections: ["team_portal"], section_notes: {} }] };
+        var us = admUsers(); if (q.get("role")) us = us.filter(function (u) { return u.role === q.get("role"); }); return { success: true, data: us };
+      case "sponsors.php": return { success: true, data: [["Lakeside Bank", "Official banking partner"], ["Western Water", "Hydration partner"], ["Rapudo Motors", "Matchday sponsor"]].map(function (s, i) { return { id: i + 1, name: s[0], description: s[1], website_url: "https://example.com", logo_url: DEMO_LOGO, display_order: i, is_active: 1, created_at: "2026-01-10" }; }) };
+      case "public_portal.php":
+        if (act === "get_settings") return { success: true, data: { id: 1, league_name: "Western Conference", league_tagline: "Where champions rise", league_mission: "Growing football across the west.", season: "2026", logo_url: DEMO_LOGO, favicon_url: "", primary_color: "#0a1f44", secondary_color: "#c9a227", colors: {}, social_links: {}, contact_info: {}, page_customizations: {} } };
+        if (act === "list_news") return { success: true, data: news.map(function (n, i) { return { id: n.id || i + 1, title: n.title, excerpt: n.excerpt || n.summary || "", content: n.content || n.excerpt || "", image_url: n.image || n.image_url || "", category: n.category || "League", status: "published", author: "Media Office", created_at: n.date || n.created_at || iso(-i * 3), published_at: n.date || iso(-i * 3) }; }) };
+        if (act === "list_pages") return { success: true, data: [] };
+        return null;
+      case "public_portal_media.php": return { success: true, data: [] };
+      case "community.php": return { success: true, data: {
+        programs: [{ id: 1, title: "Youth Academy", description: "Weekend coaching for under-12s and under-15s at every club.", icon: "Users", color: "bg-blue-500/10 text-blue-600", participants_count: "640", programs_count: "12", is_visible: 1, display_order: 0 },
+                   { id: 2, title: "Women's Football", description: "Growing the women's game with a new regional league.", icon: "Heart", color: "bg-pink-500/10 text-pink-600", participants_count: "180", programs_count: "6", is_visible: 1, display_order: 1 }],
+        achievements: [{ id: 1, label: "Clubs", value: String(teams.length), icon: "Trophy", is_visible: 1 }, { id: 2, label: "Registered players", value: String(players.length), icon: "Users", is_visible: 1 }],
+        highlights: [{ id: 1, title: "Clean-up day at Moi Stadium", description: "Fans and players joined to refresh the home of football in Kisumu.", type: "fan-moment", image_url: "", is_visible: 1 }] } };
+      case "contact_submissions.php": var cs = [{ id: 1, name: "Mercy A.", email: "mercy@example.com", subject: "Season tickets", message: "Do you sell season passes for the Premier Division?", status: "new", created_at: new Date(Date.now() - 5 * 36e5).toISOString().slice(0, 19).replace("T", " ") },
+          { id: 2, name: "Coach Ken", email: "ken@example.com", subject: "Joining the league", message: "How can our community team join Division Three next season?", status: "new", created_at: new Date(Date.now() - 30 * 36e5).toISOString().slice(0, 19).replace("T", " ") },
+          { id: 3, name: "Lilian", email: "lilian@example.com", subject: "Photo request", message: "Can we use match photos in our school magazine?", status: "replied", created_at: new Date(Date.now() - 80 * 36e5).toISOString().slice(0, 19).replace("T", " ") }];
+        if (act === "count") return { success: true, new: 2, data: { new: 2 } };
+        var stq = q.get("status"); return { success: true, data: stq && stq !== "all" ? cs.filter(function (c) { return c.status === stq; }) : cs, total: cs.length, status_counts: { new: 2, read: 0, replied: 1 } };
+      case "season_statistics.php":
+        var dn = fixtures.filter(function (f) { return f.status === "completed"; }), tg2 = 0; dn.forEach(function (f) { tg2 += f.homeScore + f.awayScore; });
+        return { success: true, data: { id: 1, season_name: q.get("season") || "Current Season", competition_id: null, total_goals: tg2, matches_played: dn.length, average_attendance: 1240, top_scorer_id: null, clean_sheets: 0, is_auto_calculated: true } };
+      case "settings.php":
+        if (act === "system_info") return { success: true, data: { database: { users: 9, teams: teams.length, players: players.length, fixtures: fixtures.length, venues: 6, officials: 5, competitions: 7 }, php_version: "8.2 (demo)", mysql_version: "10.6 (demo)", server: { software: "Demo", timezone: "Africa/Nairobi", date: new Date().toISOString().slice(0, 19).replace("T", " ") } } };
+        return { success: true, data: [
+          { id: 1, key: "league_name", value: "Western Conference", type: "string", category: "general", description: "League name" },
+          { id: 2, key: "points_win", value: 3, type: "number", category: "competition", description: "Points for a win" },
+          { id: 3, key: "points_draw", value: 1, type: "number", category: "competition", description: "Points for a draw" },
+          { id: 4, key: "yellow_card_suspension", value: 5, type: "number", category: "disciplinary", description: "Yellow cards before a one-match ban" },
+          { id: 5, key: "allow_registrations", value: true, type: "boolean", category: "registration", description: "Allow new player registrations" },
+          { id: 6, key: "email_notifications", value: true, type: "boolean", category: "notifications", description: "Send email notifications" }] };
+    }
+    return null;
+  }
   function route(url, init) {
     var u = new URL(url, location.href), file = u.pathname.split("/").pop(), q = u.searchParams, act = q.get("action") || "list";
     var slug = q.get("slug"), id = +(q.get("id") || 0);
+    if (/\/admin(\/|$)/.test(location.pathname)) { var am = admin(file, q, act, id, init); if (am) return am; }
     switch (file) {
       case "auth.php":
         var user = { id: 1, username: "demo", email: "demo@example.com", full_name: "Demo Admin", role: "admin", access_role_key: "admin", allowed_sections: [], team_id: null, team_name: null };
@@ -559,7 +690,7 @@
         if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; if (b.footer) ex.footer = b.footer; if (b.media) ex.media = b.media; if (b.road) ex.road = b.road; if (b.mvp) ex.mvp = b.mvp; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
         if (q.has("public")) { var pb = {}; for (var bk in ex.branding) pb[bk] = ex.branding[bk]; pb.logo_url = DEMO_LOGO; return { success: true, data: { branding: pb, footer: ex.footer, media: ex.media } }; }
         return { success: true, data: ex };
-      default: return { success: true, data: [] };
+      default: (window.__wcnlMockMiss = window.__wcnlMockMiss || []).push(file + u.search + " " + ((init && init.method) || "GET")); return { success: true, data: [] };
     }
   }
   var realFetch = window.fetch.bind(window);

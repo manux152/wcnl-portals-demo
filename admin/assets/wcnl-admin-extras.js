@@ -1,0 +1,160 @@
+/*!
+ * WCNL admin extras (added 2026-12-13): "Site & Assistant" admin page.
+ *  - Site name / short name (used across all portals; also updates the public portal League Name)
+ *  - Site assistant: on/off, name, greeting, suggested questions, contact text, FAQ editor
+ * Saved through api/site_extras.php with the logged-in admin's token.
+ */
+(function () {
+  var API = "/api/site_extras.php";
+  function token() { try { return localStorage.getItem("admin_auth_token") || ""; } catch (e) { return ""; } }
+  function call(method, body) {
+    return fetch(API, { method: method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token() }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.success === false) throw new Error(j.message || "Request failed (" + r.status + ")"); return j.data; }); });
+  }
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      var v = attrs[k]; if (v == null || v === false) continue;
+      if (k === "class") n.className = v; else if (k === "text") n.textContent = v;
+      else if (k === "value") n.value = v; else if (k === "checked") n.checked = !!v;
+      else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+    }
+    (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function field(label, input, help) {
+    var id = "wa-" + Math.random().toString(36).slice(2, 8); input.id = id;
+    return el("div", { class: "wa-field" }, [el("label", { for: id, text: label }), input, help ? el("small", { text: help }) : null]);
+  }
+
+  function render(root) {
+    root.innerHTML = "";
+    root.appendChild(el("p", { class: "wa-muted", text: "Loading settings…" }));
+    call("GET").then(function (d) { draw(root, d); }).catch(function (e) {
+      root.innerHTML = "";
+      root.appendChild(el("div", { class: "wa-card wa-error" }, [el("strong", { text: "Couldn't load settings. " }), e.message,
+        el("p", { class: "wa-muted", text: "Check that api/site_extras.php and api/wcnl_extras_lib.php were uploaded, and that you're logged in as an admin." })]));
+    });
+  }
+
+  function draw(root, d) {
+    var b = d.branding || {}, a = d.assistant || {};
+    var faqs = (a.faqs || []).map(function (f) { return { question: f.question, answer: f.answer, keywords: f.keywords || "" }; });
+    root.innerHTML = "";
+
+    // header
+    root.appendChild(el("div", { class: "wa-top" }, [
+      el("div", null, [el("h1", { text: "Site & Assistant" }), el("p", { class: "wa-muted", text: "Change the site name shown on every portal and manage the website assistant." })])
+    ]));
+
+    // branding
+    var siteName = el("input", { type: "text", maxlength: "120", value: b.site_name || "" });
+    var shortName = el("input", { type: "text", maxlength: "20", value: b.short_name || "" });
+    var preview = el("p", { class: "wa-preview" });
+    function upd() { preview.textContent = "Preview: “" + (siteName.value || "Western Conference") + "” · short form “" + (shortName.value || "WCNL") + "”"; }
+    siteName.addEventListener("input", upd); shortName.addEventListener("input", upd); upd();
+    root.appendChild(el("section", { class: "wa-card" }, [
+      el("h2", { text: "Site name" }),
+      field("Full name", siteName, "Shown in page titles, headers and footers. Also updates the public portal's League Name."),
+      field("Short name / abbreviation", shortName, "Used where space is tight, e.g. badges and the admin header."),
+      preview
+    ]));
+
+    // assistant
+    var enabled = el("input", { type: "checkbox", checked: a.enabled !== false });
+    var name = el("input", { type: "text", maxlength: "60", value: a.name || "" });
+    var greeting = el("textarea", { rows: "2", maxlength: "500" }); greeting.value = a.greeting || "";
+    var sugg = el("textarea", { rows: "4" }); sugg.value = (a.suggestions || []).join("\n");
+    var contact = el("textarea", { rows: "2", maxlength: "500" }); contact.value = a.contact_text || "";
+    var faqBox = el("div", { class: "wa-faqs" });
+
+    function drawFaqs() {
+      faqBox.innerHTML = "";
+      if (!faqs.length) faqBox.appendChild(el("p", { class: "wa-muted", text: "No FAQs yet. Add common questions such as registration, fees, rules or contact details." }));
+      faqs.forEach(function (f, i) {
+        var q = el("input", { type: "text", maxlength: "300", value: f.question, placeholder: "Question, e.g. How do I register a team?", oninput: function () { f.question = q.value; } });
+        var ans = el("textarea", { rows: "3", maxlength: "3000", placeholder: "Answer", oninput: function () { f.answer = ans.value; } }); ans.value = f.answer;
+        var kw = el("input", { type: "text", maxlength: "300", value: f.keywords, placeholder: "Keywords, comma separated (optional): register, registration, sign up", oninput: function () { f.keywords = kw.value; } });
+        faqBox.appendChild(el("div", { class: "wa-faq" }, [
+          el("div", { class: "wa-faq-head" }, [el("strong", { text: "FAQ " + (i + 1) }), el("span", { class: "wa-faq-btns" }, [
+            el("button", { type: "button", class: "wa-btn wa-ghost", text: "↑", title: "Move up", disabled: i === 0 ? "" : null, onclick: function () { faqs.splice(i - 1, 0, faqs.splice(i, 1)[0]); drawFaqs(); } }),
+            el("button", { type: "button", class: "wa-btn wa-ghost", text: "↓", title: "Move down", disabled: i === faqs.length - 1 ? "" : null, onclick: function () { faqs.splice(i + 1, 0, faqs.splice(i, 1)[0]); drawFaqs(); } }),
+            el("button", { type: "button", class: "wa-btn wa-danger", text: "Remove", onclick: function () { faqs.splice(i, 1); drawFaqs(); } })
+          ])]),
+          q, ans, kw
+        ]));
+      });
+    }
+    drawFaqs();
+
+    root.appendChild(el("section", { class: "wa-card" }, [
+      el("h2", { text: "Website assistant" }),
+      el("p", { class: "wa-muted", text: "The assistant answers visitors' questions using the site's live data (teams, standings, fixtures, results, players, news) and the FAQs below. It doesn't use any paid AI service." }),
+      el("label", { class: "wa-switch" }, [enabled, el("span", { text: "Show the assistant on the public website" })]),
+      field("Assistant name", name),
+      field("Greeting", greeting),
+      field("Suggested questions (one per line, up to 8)", sugg),
+      field("Fallback / contact message", contact, "Shown when the assistant can't find an answer."),
+      el("h3", { text: "FAQs" }),
+      faqBox,
+      el("button", { type: "button", class: "wa-btn", text: "+ Add FAQ", onclick: function () { faqs.push({ question: "", answer: "", keywords: "" }); drawFaqs(); var last = faqBox.querySelector(".wa-faq:last-child input"); if (last) last.focus(); } })
+    ]));
+
+    var status = el("span", { class: "wa-status", role: "status" });
+    var save = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save changes", onclick: function () {
+      var body = {
+        branding: { site_name: siteName.value.trim(), short_name: shortName.value.trim() },
+        assistant: { enabled: enabled.checked, name: name.value.trim(), greeting: greeting.value.trim(),
+          suggestions: sugg.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 8),
+          contact_text: contact.value.trim(),
+          faqs: faqs.filter(function (f) { return f.question.trim() && f.answer.trim(); }) }
+      };
+      var dropped = faqs.length - body.assistant.faqs.length;
+      save.disabled = true; status.textContent = "Saving…"; status.className = "wa-status";
+      call("PUT", body).then(function (res) {
+        status.textContent = "Saved." + (dropped ? " " + dropped + " empty FAQ" + (dropped > 1 ? "s were" : " was") + " skipped." : "");
+        status.className = "wa-status wa-ok";
+        try { localStorage.setItem("wcnl:brand", JSON.stringify(res.branding || body.branding)); } catch (e) {}
+        faqs = (res.assistant && res.assistant.faqs || body.assistant.faqs).map(function (f) { return { question: f.question, answer: f.answer, keywords: f.keywords || "" }; });
+        drawFaqs();
+      }).catch(function (e) { status.textContent = e.message; status.className = "wa-status wa-err"; })
+        .then(function () { save.disabled = false; });
+    } });
+    root.appendChild(el("div", { class: "wa-actions" }, [save, status]));
+  }
+
+  var css = [
+    ".wa-page{display:grid;gap:20px;max-width:900px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif}",
+    ".wa-top h1{font-size:28px;font-weight:700;margin:0}.wa-muted{color:#6b7280;margin:4px 0 0;font-size:14px}",
+    ".wa-card{background:hsl(var(--card,0 0% 100%));border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;padding:20px;display:grid;gap:14px}",
+    ".wa-card h2{font-size:18px;font-weight:600;margin:0}.wa-card h3{font-size:15px;font-weight:600;margin:8px 0 0}",
+    ".wa-field{display:grid;gap:6px}.wa-field label{font-size:14px;font-weight:500}.wa-field small{color:#6b7280;font-size:12px}",
+    ".wa-page input[type=text],.wa-page textarea{width:100%;padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px}",
+    ".wa-switch{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}.wa-switch input{width:18px;height:18px}",
+    ".wa-preview{margin:0;padding:10px 12px;background:rgba(65,105,225,.08);border-radius:8px;font-size:14px}",
+    ".wa-faqs{display:grid;gap:12px}.wa-faq{display:grid;gap:8px;padding:12px;border:1px dashed hsl(var(--border,214 32% 91%));border-radius:10px}",
+    ".wa-faq-head{display:flex;justify-content:space-between;align-items:center}.wa-faq-btns{display:flex;gap:6px}",
+    ".wa-btn{padding:7px 14px;border-radius:8px;border:1px solid hsl(var(--border,214 32% 91%));background:transparent;color:inherit;font-size:14px;font-weight:500;cursor:pointer;justify-self:start}",
+    ".wa-btn[disabled]{opacity:.4;cursor:not-allowed}.wa-ghost{padding:4px 9px}",
+    ".wa-primary{background:hsl(var(--primary,222 100% 20%));border-color:transparent;color:hsl(var(--primary-foreground,0 0% 100%))}",
+    ".wa-danger{color:#dc2626;border-color:#fecaca;padding:4px 10px}",
+    ".wa-actions{display:flex;align-items:center;gap:12px;position:sticky;bottom:0;padding:12px 0;background:hsl(var(--background,0 0% 100%))}",
+    ".wa-status{font-size:14px}.wa-ok{color:#16a34a}.wa-err{color:#dc2626}.wa-error{border-color:#fecaca}"
+  ].join("");
+  var styled = false;
+
+  var Comp = null;
+  /** Called from the patched admin bundle: returns a React component for the page body. */
+  window.__wcnlAdminSitePage = function (React, J) {
+    if (Comp) return Comp;
+    Comp = function WcnlSiteAssistantPage() {
+      var ref = React.useRef(null);
+      React.useEffect(function () {
+        if (!styled) { var s = document.createElement("style"); s.setAttribute("data-wcnl", "admin-extras"); s.textContent = css; document.head.appendChild(s); styled = true; }
+        render(ref.current);
+      }, []);
+      return J.jsx("div", { ref: ref, className: "wa-page" });
+    };
+    return Comp;
+  };
+})();

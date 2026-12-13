@@ -1,0 +1,429 @@
+/*!
+ * WCNL public extras (added 2026-12-13): player pages + site assistant.
+ * Needs wcnl-site.js (and wcnl-team-links.js for team portal URLs) loaded first.
+ * The assistant answers only from the site's own data (teams, standings, fixtures,
+ * results, players, news) and the FAQs managed in the admin panel. No AI service is used.
+ */
+(function () {
+  var W = (window.WCNL = window.WCNL || {});
+  var API = ["/api", "/public-portal/api"];
+
+  // ---------- shared helpers ----------
+  function api(path) {
+    var i = 0;
+    function next() {
+      if (i >= API.length) return Promise.reject(new Error("API unavailable"));
+      return fetch(API[i++] + path, { headers: { Accept: "application/json" } }).then(function (r) {
+        if (r.status === 404 && i < API.length) return next();
+        return r.json().then(function (j) { if (!r.ok || (j && j.success === false)) throw new Error((j && j.message) || "HTTP " + r.status); return j; });
+      });
+    }
+    return next();
+  }
+  var cache = {};
+  function once(key, fn) { if (!cache[key]) cache[key] = fn().catch(function (e) { delete cache[key]; throw e; }); return cache[key]; }
+  function data(j) { return (j && j.data) || []; }
+  var load = {
+    teams: function () { return once("teams", function () { return api("/teams.php?action=list").then(data); }); },
+    standings: function () { return once("standings", function () { return api("/standings.php").then(function (j) { return Array.isArray(j.data) ? j.data : []; }); }); },
+    upcoming: function () { return once("upcoming", function () { return api("/fixtures.php?action=list&type=upcoming").then(data); }); },
+    results: function () { return once("results", function () { return api("/fixtures.php?action=list&type=results&limit=60").then(data); }); },
+    players: function () { return once("players", function () { return api("/player_profile.php?action=list").then(data); }); },
+    scorers: function () { return once("scorers", function () { return api("/players.php?action=list&type=top_scorers&limit=10").then(data); }); },
+    news: function () { return once("news", function () { return api("/news.php?action=list&limit=5").then(data); }); }
+  };
+  W.load = load;
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      var v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v);
+    }
+    (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c); });
+    return n;
+  }
+  function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function fmtDate(d, t) {
+    if (!d) return "";
+    var dt = new Date(d + (t ? "T" + String(t).slice(0, 5) : "T12:00"));
+    if (isNaN(dt)) return d;
+    var s = dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: dt.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
+    return t ? s + ", " + String(t).slice(0, 5) : s;
+  }
+  function teamLink(name) {
+    var url = W.teamPortalUrl ? W.teamPortalUrl(name) : null;
+    if (!url) return el("strong", { text: name });
+    return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "wx-link", text: name });
+  }
+  function internalLink(path, text) {
+    return el("a", { href: (window.__WCNL_BASENAME || "") + path, class: "wx-link", text: text, onclick: function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); W.navigate(path);
+    } });
+  }
+  function playerLink(p) { return internalLink("/player/" + (p.id ? p.id : "find/" + encodeURIComponent(p.name)), p.name); }
+  function scoreLine(f) {
+    var h = f.homeTeam && f.homeTeam.name || f.homeTeam, a = f.awayTeam && f.awayTeam.name || f.awayTeam;
+    return el("span", null, [teamLink(h), " " + f.homeScore + "–" + f.awayScore + " ", teamLink(a)]);
+  }
+  function fixLine(f) {
+    var h = f.homeTeam && f.homeTeam.name || f.homeTeam, a = f.awayTeam && f.awayTeam.name || f.awayTeam;
+    return el("span", null, [teamLink(h), " vs ", teamLink(a), " · " + fmtDate(f.date, f.time) + (f.venue ? " · " + f.venue : "")]);
+  }
+  function brandName() { return (W.brand && W.brand().site_name) || "Western Conference"; }
+
+  // =====================================================================
+  // Player page
+  // =====================================================================
+  function statTile(label, value) { return el("div", { class: "wx-stat" }, [el("strong", { text: String(value) }), el("span", { text: label })]); }
+
+  W.renderPlayerPage = function (root, pathname) {
+    if (!root) return;
+    root.innerHTML = "";
+    root.classList.add("wx-player-page");
+    var rest = String(pathname || "").replace(/^.*\/player\/?/, "");
+    var m = rest.match(/^(\d+)/), byName = rest.match(/^find\/(.+)$/);
+    root.appendChild(el("p", { class: "wx-muted", text: "Loading player…" }));
+
+    var idPromise = m ? Promise.resolve(+m[1]) : byName ? load.players().then(function (list) {
+      var q = norm(decodeURIComponent(byName[1]));
+      var hit = list.filter(function (p) { return norm(p.name) === q; })[0] || list.filter(function (p) { return norm(p.name).indexOf(q) >= 0; })[0];
+      return hit ? hit.id : null;
+    }) : Promise.resolve(null);
+
+    idPromise.then(function (id) {
+      if (!id) throw new Error("not found");
+      return api("/player_profile.php?id=" + id);
+    }).then(function (j) {
+      var p = j.data; root.innerHTML = "";
+      document.title = p.name + " | " + brandName();
+      var photo = p.photo ? el("img", { src: p.photo, alt: p.name, class: "wx-photo" }) :
+        el("div", { class: "wx-photo wx-initials", "aria-hidden": "true", text: p.name.split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase() });
+      var facts = [];
+      if (p.position) facts.push(["Position", p.position]);
+      if (p.number) facts.push(["Shirt number", "#" + p.number]);
+      if (p.age) facts.push(["Age", p.age]);
+      if (p.nationality) facts.push(["Nationality", p.nationality]);
+      if (p.height) facts.push(["Height", p.height]);
+      if (p.preferredFoot) facts.push(["Preferred foot", p.preferredFoot]);
+      if (p.division) facts.push(["Division", p.division]);
+
+      root.appendChild(el("nav", { class: "wx-crumbs" }, [internalLink("/", "Home"), " / ", internalLink("/squad", "Players"), " / ", el("span", { text: p.name })]));
+      root.appendChild(el("section", { class: "wx-hero" }, [
+        photo,
+        el("div", null, [
+          el("h1", { text: p.name }),
+          p.teamName ? el("p", { class: "wx-team" }, [
+            window.__wcnlLogo ? el("span", { class: "wx-mini-logo" }, [p.teamLogo ? el("img", { src: p.teamLogo, alt: "" }) : null]) : null,
+            teamLink(p.teamName)
+          ]) : null,
+          el("dl", { class: "wx-facts" }, facts.reduce(function (a, f) { a.push(el("dt", { text: f[0] }), el("dd", { text: String(f[1]) })); return a; }, []))
+        ])
+      ]));
+      var s = p.stats || {};
+      var tiles = [statTile("Appearances", s.appearances || 0), statTile("Goals", s.goals || 0), statTile("Assists", s.assists || 0),
+        statTile("Yellow cards", s.yellowCards || 0), statTile("Red cards", s.redCards || 0)];
+      if (/keeper/i.test(p.position || "") || s.cleanSheets) tiles.push(statTile("Clean sheets", s.cleanSheets || 0));
+      if (s.appearances) tiles.push(statTile("Goals per game", (s.goals / s.appearances).toFixed(2)));
+      root.appendChild(el("section", null, [el("h2", { text: "Season stats" }), el("div", { class: "wx-stats" }, tiles)]));
+      if (p.bio) root.appendChild(el("section", null, [el("h2", { text: "About" }), el("p", { text: p.bio })]));
+      if (p.recentGoals && p.recentGoals.length) {
+        root.appendChild(el("section", null, [el("h2", { text: "Recent goals" }), el("ul", { class: "wx-list" }, p.recentGoals.map(function (g) {
+          return el("li", null, [el("span", { class: "wx-min", text: g.minute + "'" }), scoreLine(g), el("small", { class: "wx-muted", text: " " + fmtDate(g.date) })]);
+        }))]));
+      }
+      if (p.teamForm && p.teamForm.length) {
+        root.appendChild(el("section", null, [el("h2", { text: p.teamName + " recent results" }), el("ul", { class: "wx-list" }, p.teamForm.map(function (g) {
+          return el("li", null, [scoreLine(g), el("small", { class: "wx-muted", text: " " + fmtDate(g.date) })]);
+        }))]));
+      }
+      var share = location.href;
+      root.appendChild(el("p", { class: "wx-share" }, ["Share: ",
+        el("a", { class: "wx-link", target: "_blank", rel: "noopener noreferrer", href: "https://wa.me/?text=" + encodeURIComponent(p.name + " (" + (p.teamName || brandName()) + ") " + share), text: "WhatsApp" }), " · ",
+        el("a", { class: "wx-link", target: "_blank", rel: "noopener noreferrer", href: "https://twitter.com/intent/tweet?text=" + encodeURIComponent(p.name + " #" + (W.brand ? W.brand().short_name : "WCNL")) + "&url=" + encodeURIComponent(share), text: "X" })
+      ]));
+    }).catch(function () {
+      root.innerHTML = "";
+      root.appendChild(el("h1", { text: "Player not found" }));
+      root.appendChild(el("p", null, ["We couldn't find that player. Browse the ", internalLink("/squad", "players list"), " instead."]));
+    });
+  };
+
+  // =====================================================================
+  // Assistant
+  // =====================================================================
+  var STOP = { the: 1, a: 1, an: 1, is: 1, are: 1, of: 1, to: 1, in: 1, on: 1, for: 1, and: 1, who: 1, what: 1, when: 1, where: 1, how: 1, me: 1, i: 1, do: 1, does: 1, did: 1, can: 1, you: 1, my: 1, about: 1, tell: 1, please: 1, show: 1, with: 1, at: 1, it: 1, this: 1, that: 1, there: 1, team: 1, fc: 1, club: 1, which: 1, will: 1, be: 1 };
+  function tokens(s) { return norm(s).split(" ").filter(function (w) { return w && !STOP[w]; }); }
+  function has(q, words) { return words.some(function (w) { return (" " + q + " ").indexOf(" " + w + " ") >= 0 || (w.indexOf(" ") > 0 && q.indexOf(w) >= 0); }); }
+
+  function findTeam(q, teams) {
+    var best = null, bestLen = 0;
+    teams.forEach(function (t) {
+      var n = norm(t.name);
+      if (!n) return;
+      if (q.indexOf(n) >= 0 && n.length > bestLen) { best = t; bestLen = n.length + 100; return; }
+      // distinctive words (skip generic club words)
+      n.split(" ").forEach(function (w) {
+        if (w.length < 4 || /^(united|city|stars|rangers|fc|sc|club|town|athletic|sports|academy|youth|football)$/.test(w)) return;
+        if ((" " + q + " ").indexOf(" " + w + " ") >= 0 && w.length > bestLen) { best = t; bestLen = w.length; }
+      });
+    });
+    return best;
+  }
+  function findPlayer(q, players) {
+    var best = null, score = 0;
+    players.forEach(function (p) {
+      var n = norm(p.name); if (!n) return;
+      if (q.indexOf(n) >= 0 && n.length + 100 > score) { best = p; score = n.length + 100; return; }
+      var parts = n.split(" ").filter(function (w) { return w.length >= 4; });
+      var hit = parts.filter(function (w) { return (" " + q + " ").indexOf(" " + w + " ") >= 0; });
+      if (hit.length && parts.length && hit.length === parts.length && hit.join("").length > score) { best = p; score = hit.join("").length; }
+    });
+    return best;
+  }
+  function matchFaq(q, faqs) {
+    var qt = tokens(q), best = null, bestScore = 0;
+    (faqs || []).forEach(function (f) {
+      var kw = String(f.keywords || "").split(",").map(norm).filter(Boolean);
+      var ft = tokens(f.question);
+      var s = 0;
+      kw.forEach(function (k) { if ((" " + q + " ").indexOf(" " + k + " ") >= 0 || q.indexOf(k) >= 0 && k.length > 4) s += 3; });
+      ft.forEach(function (w) { if (qt.indexOf(w) >= 0) s += 1; });
+      var ratio = ft.length ? s / ft.length : 0;
+      if (norm(f.question) === q) s += 10;
+      if ((s >= 3 || ratio >= 0.6) && s > bestScore) { best = f; bestScore = s; }
+    });
+    return best;
+  }
+  function sameTeam(f, t) {
+    var h = f.homeTeam && f.homeTeam.id != null ? f.homeTeam.id : f.home_team_id, a = f.awayTeam && f.awayTeam.id != null ? f.awayTeam.id : f.away_team_id;
+    if (t.id != null && (h === t.id || a === t.id)) return true;
+    var n = norm(t.name);
+    return norm(f.homeTeam && f.homeTeam.name || f.homeTeam) === n || norm(f.awayTeam && f.awayTeam.name || f.awayTeam) === n;
+  }
+  function tableRow(st, t) { var r = (W.rankStandings ? W.rankStandings(st) : st); return r.filter(function (x) { return x.id === t.id || norm(x.name) === norm(t.name); })[0]; }
+  function ordinal(n) { var s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+  function answer(raw, cfgA) {
+    var q = norm(raw);
+    var reply = function (nodes) { return Promise.resolve(Array.isArray(nodes) ? nodes : [nodes]); };
+    if (!q) return reply("Ask me something about the league.");
+    if (/^(hi|hello|hey|habari|jambo|good (morning|afternoon|evening))\b/.test(q) && q.split(" ").length <= 3) return reply(cfgA.greeting || "Hi! How can I help?");
+    if (/\b(thanks|thank you|asante)\b/.test(q)) return reply("You're welcome! ⚽");
+
+    var faq = matchFaq(q, cfgA.faqs);
+    var wantsTable = has(q, ["table", "standings", "standing", "position", "top of", "leading", "leader", "leaders", "first place", "rank", "ranked", "points", "bottom", "last place", "relegation"]);
+    var wantsNext = has(q, ["next", "upcoming", "fixture", "fixtures", "when", "schedule", "kick off", "kickoff", "play next", "playing"]);
+    var wantsResult = has(q, ["result", "results", "score", "scores", "last match", "last game", "won", "win", "lost", "lose", "beat", "draw", "drew", "final score"]);
+    var wantsScorer = has(q, ["top scorer", "top scorers", "most goals", "golden boot", "scorer", "scorers", "goals"]);
+    var wantsNews = has(q, ["news", "latest news", "announcement", "announcements", "update", "updates", "headline"]);
+    var wantsTeams = has(q, ["how many teams", "list of teams", "all teams", "which teams", "teams in"]);
+    var wantsVenue = has(q, ["where", "venue", "stadium", "ground", "pitch", "location"]);
+    var wantsContact = has(q, ["contact", "email", "phone", "call", "reach you", "complain", "complaint"]);
+
+    if (faq && !(wantsTable || wantsNext || wantsResult || wantsScorer)) return reply(faq.answer);
+
+    return Promise.all([load.teams().catch(function () { return []; }), load.players().catch(function () { return []; })]).then(function (base) {
+      var teams = base[0], players = base[1];
+      var team = findTeam(q, teams);
+      var player = !team || /\bplayer\b/.test(q) ? findPlayer(q, players) : findPlayer(q, players);
+      if (player && team && norm(player.teamName) !== norm(team.name) && norm(team.name).indexOf(norm(player.name)) < 0) {
+        // the question mentions both; prefer the player if their full name is present
+        if (q.indexOf(norm(player.name)) < 0) player = null;
+      }
+
+      // ----- player questions -----
+      if (player && !wantsTable && !wantsNext) {
+        return api("/player_profile.php?id=" + player.id).then(function (j) {
+          var p = j.data, s = p.stats || {};
+          return [el("span", null, [playerLink(p), " plays " + (p.position ? "as a " + p.position.toLowerCase() + " " : "") + "for ", teamLink(p.teamName || "their team"), "."]),
+            "Season: " + (s.appearances || 0) + " appearances, " + (s.goals || 0) + " goals, " + (s.assists || 0) + " assists" + ((s.yellowCards || s.redCards) ? ", " + (s.yellowCards || 0) + " yellow / " + (s.redCards || 0) + " red cards." : "."),
+            el("span", null, ["Full profile: ", playerLink(p)])];
+        }).catch(function () { return [el("span", null, ["Here's ", playerLink(player), " (" + (player.teamName || "") + ")."])]; });
+      }
+
+      // ----- top scorers -----
+      if (wantsScorer && !team) {
+        return load.scorers().then(function (list) {
+          if (!list.length) return ["No scorer stats have been published yet."];
+          var top = list.slice(0, 5);
+          return [el("span", null, [playerLink(top[0]), " leads the scoring with " + top[0].goals + " goal" + (top[0].goals === 1 ? "" : "s") + " for ", teamLink(top[0].teamName), "."]),
+            el("ol", { class: "wx-ol" }, top.map(function (p) { return el("li", null, [playerLink(p), " (", teamLink(p.teamName), ") " + p.goals]); })),
+            internalLink("/stats", "See all stats")];
+        });
+      }
+
+      // ----- standings -----
+      if (wantsTable) {
+        return load.standings().then(function (st) {
+          if (!st.length) return ["The league table hasn't been published yet."];
+          var ranked = W.rankStandings ? W.rankStandings(st) : st;
+          if (team) {
+            var r = tableRow(st, team);
+            if (!r) return [el("span", null, [teamLink(team.name), " isn't in the current table."])];
+            return [el("span", null, [teamLink(team.name), " " + (r.played ? "are " + ordinal(r.position) + (r.division ? " in " + r.division : "") + " with " + r.points + " points from " + r.played + " games (W" + r.wins + " D" + r.draws + " L" + r.losses + ", GD " + (r.goalDifference > 0 ? "+" : "") + r.goalDifference + ")." : "haven't played a league game yet.")]),
+              internalLink("/standings", "Full table")];
+          }
+          var divs = {}; ranked.forEach(function (r) { var d = r.division || "League"; (divs[d] = divs[d] || []).push(r); });
+          var out = [];
+          Object.keys(divs).slice(0, 3).forEach(function (d) {
+            var rows = divs[d], lead = rows[0];
+            if (has(q, ["bottom", "last place", "relegation"])) lead = rows[rows.length - 1];
+            out.push(el("span", null, [el("strong", { text: d + ": " }), teamLink(lead.name), lead.played ? " (" + lead.points + " pts from " + lead.played + ")" : " (no games played yet)"]));
+            out.push(el("ol", { class: "wx-ol" }, rows.slice(0, 5).map(function (r) { return el("li", null, [teamLink(r.name), " – " + r.points + " pts"]); })));
+          });
+          out.push(internalLink("/standings", "Full table"));
+          return out;
+        });
+      }
+
+      // ----- results -----
+      if (wantsResult) {
+        return load.results().then(function (rs) {
+          rs = rs.filter(function (f) { return f.homeScore != null && f.awayScore != null; });
+          if (team) rs = rs.filter(function (f) { return sameTeam(f, team); });
+          if (!rs.length) return [team ? el("span", null, ["No results yet for ", teamLink(team.name), "."]) : "No results have been published yet."];
+          var head = team ? (function () {
+            var f = rs[0], hn = f.homeTeam && f.homeTeam.name || f.homeTeam;
+            var home = (f.homeTeam && f.homeTeam.id != null && f.homeTeam.id === team.id) || norm(hn) === norm(team.name);
+            var us = home ? f.homeScore : f.awayScore, them = home ? f.awayScore : f.homeScore;
+            var word = us > them ? "won" : us < them ? "lost" : "drew";
+            return el("span", null, [teamLink(team.name), " " + word + " their last game (" + fmtDate(f.date) + "): ", scoreLine(f)]);
+          })() : "Latest results:";
+          return [head, el("ul", { class: "wx-ul" }, rs.slice(team ? 1 : 0, team ? 5 : 6).map(function (f) { return el("li", null, [scoreLine(f), el("small", { class: "wx-muted", text: " " + fmtDate(f.date) })]); })),
+            internalLink("/fixtures", "All fixtures & results")];
+        });
+      }
+
+      // ----- fixtures / venue -----
+      if (wantsNext || wantsVenue || (team && !faq)) {
+        return Promise.all([load.upcoming(), load.standings().catch(function () { return []; })]).then(function (res) {
+          var up = res[0];
+          if (team) up = up.filter(function (f) { return sameTeam(f, team); });
+          if (team && !wantsNext && !wantsVenue) {
+            var r = tableRow(res[1], team), nf = up[0];
+            return [el("span", null, [teamLink(team.name), (team.division ? " play in " + team.division : "") + (r && r.played ? ", currently " + ordinal(r.position) + " with " + r.points + " points." : ".")]),
+              nf ? el("span", null, ["Next match: ", fixLine(nf)]) : "No upcoming fixture published.",
+              el("span", null, ["Team portal: ", teamLink(team.name)])];
+          }
+          if (!up.length) return [team ? el("span", null, ["No upcoming fixtures for ", teamLink(team.name), " yet."]) : "No upcoming fixtures have been published yet."];
+          var first = up[0];
+          var lead = wantsVenue && first.venue ? el("span", null, ["The next " + (team ? team.name + " " : "") + "match is at " + first.venue + ": ", fixLine(first)]) : el("span", null, ["Next up: ", fixLine(first)]);
+          return [lead, up.length > 1 ? el("ul", { class: "wx-ul" }, up.slice(1, 5).map(function (f) { return el("li", null, [fixLine(f)]); })) : null, internalLink("/fixtures", "All fixtures")].filter(Boolean);
+        });
+      }
+
+      // ----- news -----
+      if (wantsNews) {
+        return load.news().then(function (ns) {
+          if (!ns.length) return ["No news has been posted yet."];
+          return ["Latest news:", el("ul", { class: "wx-ul" }, ns.slice(0, 5).map(function (n) { return el("li", null, [internalLink("/news/" + n.id, n.title)]); }))];
+        });
+      }
+      if (wantsTeams) {
+        var byDiv = {}; teams.forEach(function (t) { var d = t.division || "Unassigned"; (byDiv[d] = byDiv[d] || []).push(t); });
+        return [teams.length + " teams are registered" + (Object.keys(byDiv).length > 1 ? " across " + Object.keys(byDiv).length + " divisions" : "") + ".",
+          el("ul", { class: "wx-ul" }, Object.keys(byDiv).map(function (d) { return el("li", null, [el("strong", { text: d + ": " })].concat(byDiv[d].reduce(function (a, t, i) { if (i) a.push(", "); a.push(teamLink(t.name)); return a; }, []))); })),
+          internalLink("/teams", "All teams")];
+      }
+      if (faq) return [faq.answer];
+      if (wantsContact) return [cfgA.contact_text || "You can reach us through the Contact page.", internalLink("/contact", "Contact page")];
+      return ["Sorry, I couldn't find an answer to that in the site's data.", cfgA.contact_text ? cfgA.contact_text : "", internalLink("/contact", "Contact us")].filter(Boolean);
+    }).catch(function () { return ["I couldn't reach the league data just now. Please try again in a moment."]; });
+  }
+  W.assistantAnswer = answer;
+
+  function startAssistant(cfgA) {
+    if (!cfgA || cfgA.enabled === false || document.querySelector(".wx-chat-root")) return;
+    var root = el("div", { class: "wx-chat-root" });
+    var log = el("div", { class: "wx-log", role: "log", "aria-live": "polite" });
+    var input = el("input", { class: "wx-input", type: "text", placeholder: "Ask about fixtures, teams, players…", "aria-label": "Ask a question", maxlength: "300" });
+    var panel = el("section", { class: "wx-panel", role: "dialog", "aria-label": cfgA.name || "Assistant", hidden: "" }, [
+      el("header", { class: "wx-head" }, [el("strong", { text: cfgA.name || "Assistant" }), el("button", { type: "button", class: "wx-x", "aria-label": "Close", text: "×", onclick: toggle })]),
+      log,
+      el("form", { class: "wx-form", onsubmit: function (e) { e.preventDefault(); ask(input.value); } }, [input, el("button", { type: "submit", class: "wx-send", text: "Send" })])
+    ]);
+    var fab = el("button", { type: "button", class: "wx-fab", "aria-label": "Open " + (cfgA.name || "assistant"), "aria-expanded": "false", onclick: toggle }, [
+      el("span", { "aria-hidden": "true", text: "💬" }), el("span", { class: "wx-fab-label", text: "Ask us" })]);
+    root.appendChild(panel); root.appendChild(fab); document.body.appendChild(root);
+    var started = false;
+    function msg(who, nodes) {
+      var b = el("div", { class: "wx-msg wx-" + who });
+      (Array.isArray(nodes) ? nodes : [nodes]).forEach(function (n) { if (n == null || n === "") return; b.appendChild(typeof n === "string" ? el("p", { text: n }) : el("div", null, [n])); });
+      log.appendChild(b); log.scrollTop = log.scrollHeight; return b;
+    }
+    function chips() {
+      var s = (cfgA.suggestions && cfgA.suggestions.length ? cfgA.suggestions : ["Who is top of the table?", "When is the next match?", "Who is the top scorer?", "Latest results"]);
+      var row = el("div", { class: "wx-chips" }, s.map(function (t) { return el("button", { type: "button", class: "wx-chip", text: t, onclick: function () { ask(t); } }); }));
+      log.appendChild(row);
+    }
+    function ask(text) {
+      text = String(text || "").trim(); if (!text) return;
+      input.value = ""; msg("user", text);
+      var pending = msg("bot", "…");
+      answer(text, cfgA).then(function (nodes) { pending.remove(); msg("bot", nodes); });
+    }
+    function toggle() {
+      var open = panel.hidden; panel.hidden = !open; fab.setAttribute("aria-expanded", String(open));
+      if (open) {
+        if (!started) { started = true; msg("bot", cfgA.greeting || "Hi! How can I help?"); chips(); load.teams().catch(function () {}); load.players().catch(function () {}); }
+        setTimeout(function () { input.focus(); }, 30);
+      }
+    }
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) toggle(); });
+  }
+
+  var css = [
+    ".wx-link{color:#4169E1;text-decoration:underline;text-underline-offset:2px}.wx-muted{color:#6b7280}",
+    ".wx-player-page{max-width:960px;margin:0 auto;padding:96px 16px 48px;display:grid;gap:28px;color:inherit}",
+    ".wx-crumbs{font-size:14px;color:#6b7280}",
+    ".wx-hero{display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center}",
+    ".wx-photo{width:144px;height:144px;border-radius:20px;object-fit:cover;background:#4169E1}",
+    ".wx-initials{display:flex;align-items:center;justify-content:center;color:#FFDF00;font-size:48px;font-weight:800}",
+    ".wx-hero h1{font-size:clamp(28px,5vw,44px);margin:0 0 6px;line-height:1.1;font-weight:800}",
+    ".wx-team{display:flex;align-items:center;gap:8px;font-size:18px;margin:0 0 12px}",
+    ".wx-mini-logo img{width:24px;height:24px;object-fit:contain;border-radius:50%}",
+    ".wx-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px 16px;margin:0}",
+    ".wx-facts dt{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#6b7280}.wx-facts dd{margin:0;font-weight:600}",
+    ".wx-player-page h2{font-size:20px;font-weight:700;margin:0 0 12px}",
+    ".wx-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}",
+    ".wx-stat{border:1px solid #e5e7eb;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:2px;background:#fff}",
+    ".wx-stat strong{font-size:28px;color:#4169E1;line-height:1}.wx-stat span{font-size:13px;color:#6b7280}",
+    ".wx-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}.wx-list li{border-bottom:1px solid #e5e7eb;padding-bottom:8px}",
+    ".wx-min{display:inline-block;min-width:38px;font-weight:700;color:#4169E1}",
+    "@media (max-width:600px){.wx-hero{grid-template-columns:1fr}.wx-photo{width:112px;height:112px}}",
+    ".wx-chat-root{position:fixed;right:16px;bottom:16px;z-index:61;font-family:inherit}",
+    ".wx-fab{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:2px solid #FFDF00;background:#002366;color:#fff;font-weight:600;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer}",
+    ".wx-fab:focus-visible{outline:3px solid #FFDF00;outline-offset:2px}",
+    ".wx-panel{position:absolute;right:0;bottom:56px;width:min(380px,calc(100vw - 32px));height:min(560px,calc(100vh - 100px));display:flex;flex-direction:column;background:#fff;color:#111827;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.3);overflow:hidden;text-align:left}",
+    ".wx-panel[hidden]{display:none}",
+    ".wx-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#002366;color:#FFDF00}",
+    ".wx-x{background:none;border:0;color:#fff;font-size:24px;line-height:1;cursor:pointer}",
+    ".wx-log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.45}",
+    ".wx-msg{max-width:88%;padding:8px 12px;border-radius:14px}.wx-msg p{margin:0 0 4px}.wx-msg p:last-child{margin:0}.wx-msg>div{margin:2px 0}",
+    ".wx-bot{background:#f3f4f6;align-self:flex-start;border-bottom-left-radius:4px}",
+    ".wx-user{background:#4169E1;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}",
+    ".wx-ol,.wx-ul{margin:4px 0;padding-left:20px}",
+    ".wx-chips{display:flex;flex-wrap:wrap;gap:6px}",
+    ".wx-chip{border:1px solid #c7d2fe;background:#eef2ff;color:#1e3a8a;border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}",
+    ".wx-form{display:flex;gap:6px;padding:10px;border-top:1px solid #e5e7eb}",
+    ".wx-input{flex:1;padding:9px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:14px;color:#111827;background:#fff}",
+    ".wx-send{padding:8px 14px;border:0;border-radius:10px;background:#4169E1;color:#fff;font-weight:600;cursor:pointer}",
+    "@media (max-width:480px){.wx-fab-label{display:none}.wx-chat-root{right:12px;bottom:12px}}",
+    "@media print{.wx-chat-root{display:none}}"
+  ].join("");
+
+  function boot() {
+    var s = document.createElement("style"); s.setAttribute("data-wcnl", "public-extras"); s.textContent = css; document.head.appendChild(s);
+    var ready = W.extrasReady || Promise.resolve(null);
+    ready.then(function (d) {
+      var a = (d && d.assistant) || { enabled: true, name: "Conference Assistant", greeting: "Hi! Ask me about fixtures, results, standings, teams, players or news.", faqs: [] };
+      startAssistant(a);
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();

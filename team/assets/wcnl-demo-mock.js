@@ -490,11 +490,21 @@
         var pl = players.filter(function (p) { return p.id === id; })[0];
         if (!pl) return { success: false, message: "Player not found" };
         var tm = teams[pl.team_id - 1];
+        var tf = [], rg = [], compName = function (f) { var c = f.competition_id; if (c > 10) { var dv = DIVS.filter(function (d) { return d.id === c - 10; })[0]; return dv ? dv.name + " 2026" : null; } return c === 3 ? "Western Champions Cup 2026" : c === 4 ? "Super Eight 2025" : (f.competition_name || null); };
+        fixtures.filter(function (f) { return f.status === "completed" && f.homeScore != null && (f.home_team_id === tm.id || f.away_team_id === tm.id); })
+          .sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : y.id - x.id; }).slice(0, 60).forEach(function (f) {
+            var ev = mockEvents(f), home = f.home_team_id === tm.id, us = home ? f.homeScore : f.awayScore, them = home ? f.awayScore : f.homeScore;
+            var mine = { goals: ev.goals.filter(function (g) { return g.playerId === pl.id; }).map(function (g) { return g.minute; }),
+              assists: ev.goals.filter(function (g) { return g.assistId === pl.id; }).map(function (g) { return g.minute; }),
+              cards: ev.cards.filter(function (c) { return c.playerId === pl.id; }).map(function (c) { return { type: c.card, minute: c.minute }; }) };
+            tf.push({ id: f.id, date: f.date, time: f.time, venue: f.venue, competition: compName(f), homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeLogo: f.homeTeam.logo || "", awayLogo: f.awayTeam.logo || "",
+              homeScore: f.homeScore, awayScore: f.awayScore, isHome: home, result: us > them ? "W" : us < them ? "L" : "D", player: mine });
+            mine.goals.forEach(function (m) { rg.push({ fixtureId: f.id, minute: m, date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeLogo: f.homeTeam.logo || "", awayLogo: f.awayTeam.logo || "", homeScore: f.homeScore, awayScore: f.awayScore }); });
+          });
         return { success: true, data: { id: pl.id, name: pl.name, firstName: pl.first_name, lastName: pl.last_name, position: pl.position, number: pl.number, age: pl.age, nationality: "Kenya",
           photo: pl.photo || null, teamId: tm.id, teamName: tm.name, teamLogo: tm.logo, division: tm.division, bio: null,
           stats: { appearances: 8, goals: pl.goals, assists: pl.assists, yellowCards: 1, redCards: 0, cleanSheets: pl.position === "Goalkeeper" ? 3 : 0 },
-          recentGoals: pl.goals ? [{ minute: 34, date: iso(-4), homeTeam: teams[1].name, awayTeam: teams[0].name, homeScore: 1, awayScore: 2 }] : [],
-          teamForm: fixtures.filter(function (f) { return f.status === "completed" && (f.home_team_id === tm.id || f.away_team_id === tm.id); }).map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
+          recentGoals: rg, teamForm: tf } };
       case "team_season_stats.php": return teamSeason(+(q.get("team_id") || 0));
       case "match_details.php":
         var mf = fixtures.filter(function (f) { return f.id === id; })[0];

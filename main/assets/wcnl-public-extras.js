@@ -79,6 +79,92 @@
   // =====================================================================
   // Player page
   // =====================================================================
+  // ---------- player page: recent goals / results in a box, 3 then "Show more" (5 at a time), "See results" panel ----------
+  function crestEl(name, logo, size) {
+    if (W.teamAvatarEl) return W.teamAvatarEl(name, logo, size);
+    return el("span", { class: "wxr-crest", text: String(name || "?").slice(0, 2).toUpperCase() });
+  }
+  function pagedBox(title, sub, items, rowFn, form) {
+    var list = el("div", { class: "wxr-list" }), shown = 0;
+    var more = el("button", { type: "button", class: "wxr-more" });
+    function add(n) {
+      items.slice(shown, shown + n).forEach(function (it) { list.appendChild(rowFn(it)); });
+      shown = Math.min(items.length, shown + n);
+      var left = items.length - shown;
+      if (left > 0) { more.hidden = false; more.textContent = "Show more (" + Math.min(5, left) + " of " + left + " left)"; } else more.hidden = true;
+    }
+    more.addEventListener("click", function () { add(5); });
+    add(3);
+    return el("section", { class: "wxr-box" }, [
+      el("div", { class: "wxr-head" }, [el("h2", { text: title }),
+        el("div", { class: "wxr-headr" }, [form && form.length ? el("span", { class: "wxr-form", title: "Last " + form.length + ", newest first" }, form.map(function (r) { return el("i", { class: "wxr-" + r, text: r }); })) : null,
+          el("span", { class: "wxr-sub", text: sub })])]),
+      list, el("div", { class: "wxr-foot" }, [more])]);
+  }
+  function chips(pp) {
+    pp = pp || {}; var out = [];
+    (pp.goals || []).forEach(function (m) { out.push(el("span", { class: "wxr-chip wxr-g", title: "Goal" }, ["⚽ ", m + "'"])); });
+    (pp.assists || []).forEach(function (m) { out.push(el("span", { class: "wxr-chip wxr-a", title: "Assist" }, ["🅰 ", m + "'"])); });
+    (pp.cards || []).forEach(function (c) { out.push(el("span", { class: "wxr-chip wxr-" + (c.type === "red" ? "r" : "y"), title: c.type === "red" ? "Red card" : "Yellow card" }, [el("i", { class: "wxr-card" }), c.minute != null ? c.minute + "'" : ""])); });
+    return out;
+  }
+  function rating(f, pp) {
+    pp = pp || {};
+    var r = 6.2 + (pp.goals || []).length * 1.1 + (pp.assists || []).length * 0.7 + (f.result === "W" ? 0.5 : f.result === "L" ? -0.4 : 0);
+    (pp.cards || []).forEach(function (c) { r -= c.type === "red" ? 1.5 : 0.3; });
+    return Math.max(3, Math.min(10, r)).toFixed(1);
+  }
+  function resultRow(f, p, o) {
+    var panel = el("div", { class: "wxr-panel", hidden: "" }), open = false, stop = null;
+    var btn = el("button", { type: "button", class: "wxr-see", "aria-expanded": "false", text: "See results" });
+    btn.addEventListener("click", function () {
+      open = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); btn.textContent = open ? "Hide" : "See results";
+      if (open) { panel.hidden = false; if (!panel.firstChild) stop = matchPanel(panel, f, p, o); }
+      else { panel.hidden = true; }
+    });
+    var hs = f.homeScore, as = f.awayScore;
+    return el("article", { class: "wxr-row" + (f.result ? " wxr-row-" + f.result : "") }, [
+      el("div", { class: "wxr-main" }, [
+        el("div", { class: "wxr-meta" }, [o.minute != null ? el("span", { class: "wxr-min", text: o.minute + "'" }) : (f.result ? el("span", { class: "wxr-res wxr-" + f.result, text: f.result }) : null),
+          el("span", { text: fmtDate(f.date) }), f.competition ? el("span", { class: "wxr-comp", text: f.competition }) : null]),
+        el("div", { class: "wxr-line" }, [
+          el("span", { class: "wxr-team wxr-home" }, [teamLink(f.homeTeam), crestEl(f.homeTeam, f.homeLogo, 26)]),
+          el("span", { class: "wxr-score", text: (hs != null ? hs : "–") + " – " + (as != null ? as : "–") }),
+          el("span", { class: "wxr-team" }, [crestEl(f.awayTeam, f.awayLogo, 26), teamLink(f.awayTeam)])]),
+        el("div", { class: "wxr-actions" }, [el("span", { class: "wxr-chips" }, chips(f.player)), btn])]),
+      panel]);
+  }
+  function matchPanel(box, f, p, o) {
+    var pp = f.player || null, home = f.isHome;
+    var head = el("div", { class: "wxr-board" }, [
+      el("div", { class: "wxr-side" }, [crestEl(f.homeTeam, f.homeLogo, 56), teamLink(f.homeTeam)]),
+      el("div", { class: "wxr-mid" }, [el("b", { text: (f.homeScore != null ? f.homeScore : "–") + " – " + (f.awayScore != null ? f.awayScore : "–") }), el("span", { text: "Full time" }),
+        el("small", { text: [fmtDate(f.date, f.time), f.venue, f.competition].filter(Boolean).join(" · ") })]),
+      el("div", { class: "wxr-side" }, [crestEl(f.awayTeam, f.awayLogo, 56), teamLink(f.awayTeam)])]);
+    box.appendChild(head);
+    if (f.result) {
+      var msg = { W: p.teamName + " won", D: "A draw for " + p.teamName, L: p.teamName + " lost" }[f.result];
+      box.appendChild(el("p", { class: "wxr-verdict wxr-v" + f.result, text: msg + (home != null ? (home ? " at home" : " away") : "") }));
+    }
+    if (pp) {
+      var ch = chips(pp), g = (pp.goals || []).length, a = (pp.assists || []).length;
+      var line = g || a ? [g ? g + (g === 1 ? " goal" : " goals") : null, a ? a + (a === 1 ? " assist" : " assists") : null].filter(Boolean).join(" and ") : "No goal or assist recorded";
+      box.appendChild(el("div", { class: "wxr-me" }, [
+        W.avatarEl ? W.avatarEl(p.name, p.id, p.photo, 48) : null,
+        el("div", { class: "wxr-me-t" }, [el("strong", { text: p.name + "'s match" }), el("span", { text: line }), ch.length ? el("span", { class: "wxr-chips" }, ch) : null]),
+        el("div", { class: "wxr-rate", title: "Estimate from goals, assists, cards and the result" }, [el("b", { text: rating(f, pp) }), el("span", { text: "match rating" })])]));
+    }
+    var ex = el("div", { class: "wxr-extras" });
+    box.appendChild(ex);
+    var fx = { id: f.id || o.fixtureId, homeTeam: { name: f.homeTeam }, awayTeam: { name: f.awayTeam }, homeScore: f.homeScore, awayScore: f.awayScore, status: "completed", date: f.date, time: f.time || null };
+    if (W.renderMatchExtras && fx.id) {
+      var stop = W.renderMatchExtras(ex, fx, "result");
+      setTimeout(function () { var b = ex.querySelector(".wf-btn"); if (b && /see more/i.test(b.textContent)) b.click(); }, 60);
+      return stop;
+    }
+    return null;
+  }
+
   function statTile(label, value) { return el("div", { class: "wx-stat" }, [el("strong", { text: String(value) }), el("span", { text: label })]); }
 
   W.renderPlayerPage = function (root, pathname) {
@@ -131,15 +217,19 @@
       if (s.appearances) tiles.push(statTile("Goals per game", (s.goals / s.appearances).toFixed(2)));
       root.appendChild(el("section", null, [el("h2", { text: "Season stats" }), el("div", { class: "wx-stats" }, tiles)]));
       if (p.bio) root.appendChild(el("section", null, [el("h2", { text: "About" }), el("p", { text: p.bio })]));
+      var formById = {}; (p.teamForm || []).forEach(function (g) { if (g.id) formById[g.id] = g; });
       if (p.recentGoals && p.recentGoals.length) {
-        root.appendChild(el("section", null, [el("h2", { text: "Recent goals" }), el("ul", { class: "wx-list" }, p.recentGoals.map(function (g) {
-          return el("li", null, [el("span", { class: "wx-min", text: g.minute + "'" }), scoreLine(g), el("small", { class: "wx-muted", text: " " + fmtDate(g.date) })]);
-        }))]));
+        var rgs = p.recentGoals.slice().sort(function (x, y) { return String(y.date).localeCompare(String(x.date)) || (x.minute - y.minute); });
+        root.appendChild(pagedBox("Recent goals", rgs.length + (rgs.length === 1 ? " goal" : " goals"), rgs, function (g) {
+          var f = formById[g.fixtureId] || g;
+          return resultRow(f, p, { minute: g.minute, fixtureId: g.fixtureId });
+        }));
       }
       if (p.teamForm && p.teamForm.length) {
-        root.appendChild(el("section", null, [el("h2", { text: p.teamName + " recent results" }), el("ul", { class: "wx-list" }, p.teamForm.map(function (g) {
-          return el("li", null, [scoreLine(g), el("small", { class: "wx-muted", text: " " + fmtDate(g.date) })]);
-        }))]));
+        var tfs = p.teamForm.slice().sort(function (x, y) { return String(y.date).localeCompare(String(x.date)) || ((y.id || 0) - (x.id || 0)); });
+        var rec = { W: 0, D: 0, L: 0 }; tfs.forEach(function (g) { if (g.result) rec[g.result]++; });
+        root.appendChild(pagedBox(p.teamName + " recent results", rec.W + "W " + rec.D + "D " + rec.L + "L", tfs, function (g) { return resultRow(g, p, {}); },
+          tfs.slice(0, 5).map(function (g) { return g.result; }).filter(Boolean)));
       }
       var share = location.href;
       root.appendChild(el("p", { class: "wx-share" }, ["Share: ",
@@ -405,6 +495,37 @@
     ".wx-stat{border:1px solid #e5e7eb;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:2px;background:#fff}",
     ".wx-stat strong{font-size:28px;color:#4169E1;line-height:1}.wx-stat span{font-size:13px;color:#6b7280}",
     ".wx-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}.wx-list li{border-bottom:1px solid #e5e7eb;padding-bottom:8px}",
+    ".wxr-box{border:1px solid #e5e7eb;border-top:3px solid #c9a227;border-radius:14px;background:#fff;padding:18px;box-shadow:0 1px 3px rgba(10,31,68,.06)}",
+    ".wxr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}.wxr-head h2{margin:0!important}",
+    ".wxr-headr{display:flex;align-items:center;gap:10px}.wxr-sub{font-size:13px;color:#6b7280;font-weight:600}",
+    ".wxr-form{display:inline-flex;gap:3px}.wxr-form i,.wxr-res{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;font-style:normal;font-size:12px;font-weight:700;color:#fff}",
+    ".wxr-W{background:#16a34a}.wxr-D{background:#9ca3af}.wxr-L{background:#dc2626}",
+    ".wxr-list{display:grid;gap:10px}",
+    ".wxr-row{border:1px solid #eef0f4;border-left:4px solid #cbd5e1;border-radius:10px;background:#fafbfc;overflow:hidden}.wxr-row-W{border-left-color:#16a34a}.wxr-row-D{border-left-color:#9ca3af}.wxr-row-L{border-left-color:#dc2626}",
+    ".wxr-main{display:grid;gap:8px;padding:12px 14px}",
+    ".wxr-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:#6b7280}.wxr-comp{padding:2px 8px;border-radius:999px;background:#eef2ff;color:#0a1f44;font-weight:600}",
+    ".wxr-min{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:22px;padding:0 6px;border-radius:6px;background:#0a1f44;color:#e9c84a;font-weight:700}",
+    ".wxr-line{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;font-size:15px;font-weight:600}",
+    ".wxr-team{display:flex;align-items:center;gap:8px;min-width:0}.wxr-team .wx-link{color:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wxr-home{justify-content:flex-end;text-align:right}",
+    ".wxr-score{padding:4px 12px;border-radius:8px;background:#0a1f44;color:#fff;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}",
+    ".wxr-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}",
+    ".wxr-chips{display:inline-flex;flex-wrap:wrap;gap:6px}.wxr-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:#f1f5f9;color:#0f172a}",
+    ".wxr-g{background:#dcfce7;color:#166534}.wxr-a{background:#e0e7ff;color:#3730a3}.wxr-y{background:#fef9c3;color:#854d0e}.wxr-r{background:#fee2e2;color:#991b1b}",
+    ".wxr-card{display:inline-block;width:8px;height:11px;border-radius:2px;background:#facc15}.wxr-r .wxr-card{background:#dc2626}",
+    ".wxr-see,.wxr-more{border:1px solid #0a1f44;background:#0a1f44;color:#fff;border-radius:999px;padding:6px 14px;font-weight:600;font-size:13px;cursor:pointer}",
+    ".wxr-see[aria-expanded=true]{background:#fff;color:#0a1f44}.wxr-see:hover,.wxr-more:hover{border-color:#c9a227}",
+    ".wxr-foot{display:flex;justify-content:center;margin-top:12px}.wxr-more{background:#fff;color:#0a1f44;padding:8px 18px}.wxr-more[hidden]{display:none}",
+    ".wxr-panel{border-top:1px dashed #d6dbe4;padding:16px;background:#fff;display:grid;gap:14px;animation:wxrIn .2s ease}@keyframes wxrIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1}}",
+    ".wxr-board{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:16px;border-radius:12px;background:linear-gradient(135deg,#0a1f44,#163a74);color:#fff}",
+    ".wxr-board .wx-link{color:#fff;font-weight:700;text-align:center}.wxr-side{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}",
+    ".wxr-mid{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}.wxr-mid b{font-size:34px;line-height:1;color:#e9c84a}.wxr-mid span{font-size:12px;letter-spacing:.12em;text-transform:uppercase}.wxr-mid small{font-size:12px;opacity:.8}",
+    ".wxr-verdict{margin:0;text-align:center;font-weight:700;padding:6px;border-radius:8px}.wxr-vW{background:#dcfce7;color:#166534}.wxr-vD{background:#f1f5f9;color:#334155}.wxr-vL{background:#fee2e2;color:#991b1b}",
+    ".wxr-me{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;border:1px solid #f1e3b0;background:#fffbeb}",
+    ".wxr-me-t{display:grid;gap:4px;flex:1;min-width:0}.wxr-me-t span{font-size:13px;color:#6b7280}",
+    ".wxr-rate{display:flex;flex-direction:column;align-items:center;padding:6px 12px;border-radius:10px;background:#0a1f44;color:#e9c84a}.wxr-rate b{font-size:22px;line-height:1}.wxr-rate span{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#fff;opacity:.8}",
+    "@media(max-width:600px){.wxr-line{grid-template-columns:1fr;gap:6px}.wxr-home{justify-content:flex-end;text-align:left;flex-direction:row-reverse}.wxr-score{justify-self:start}.wxr-mid b{font-size:26px}}",
+    "html.dark .wxr-box,html.dark .wxr-panel{background:#111827;border-color:#1f2937}html.dark .wxr-row{background:#0f172a;border-color:#1f2937}html.dark .wxr-comp{background:#1e293b;color:#e5e7eb}",
+    "html.dark .wxr-chip{background:#1f2937;color:#e5e7eb}html.dark .wxr-me{background:#1c1917;border-color:#78350f}html.dark .wxr-more,html.dark .wxr-see[aria-expanded=true]{background:#111827;color:#e9c84a;border-color:#c9a227}",
     ".wx-min{display:inline-block;min-width:38px;font-weight:700;color:#4169E1}",
     "@media (max-width:600px){.wx-hero{grid-template-columns:1fr}.wx-photo{width:112px;height:112px}}",
     ".wx-chat-root{position:fixed;right:16px;bottom:16px;z-index:61;font-family:inherit}",

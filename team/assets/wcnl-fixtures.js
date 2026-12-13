@@ -104,8 +104,8 @@
   function clockState(f, c, now) {
     var ko = kickoff(f, c); if (!ko) return null;
     var half = c.half_minutes * 60000, brk = c.break_minutes * 60000, n = c.halves, t = now - ko;
-    var done = f.homeScore != null && f.awayScore != null && f.status === "completed";
-    if (done) return null;
+    var done = f.homeScore != null && f.awayScore != null && /^(completed|finished|played|ft|full_time)$/i.test(f.status || "");
+    if (done) return { kind: "ft", text: "Full time", sub: "Final score " + f.homeScore + " – " + f.awayScore };
     if (t < 0) return -t <= c.countdown_minutes * 60000 ? { kind: "countdown", text: "Kick-off in " + mmss(-t) } : null;
     for (var i = 0; i < n; i++) {
       var st = i * (half + brk);
@@ -194,14 +194,25 @@
     var timer = setInterval(tick, 1000);
 
     var done = f.homeScore != null && f.awayScore != null;
-    if (c.show_predictions !== false && !done && variant !== "result") {
+    if (c.show_predictions !== false) {
       var pred = el("div", { class: "wf-pred" }, [el("p", { class: "wf-muted", text: "Calculating prediction…" })]);
       root.appendChild(pred);
-      Promise.all([standings().catch(function () { return []; }), results().catch(function () { return []; })]).then(function (r) {
-        var p = predict(f, (W.rankStandings ? W.rankStandings(r[0]) : r[0]) || [], r[1] || []);
+      Promise.all([done ? Promise.resolve([]) : standings().catch(function () { return []; }), results().catch(function () { return []; })]).then(function (r) {
+        var p, res = r[1] || [];
+        if (done) {
+          // pre-match prediction: only results played before this match
+          var prior = res.filter(function (x) { return x.id !== f.id && x.date && f.date && x.date < f.date; });
+          p = predict(f, tableFromResults(prior), prior);
+        } else p = predict(f, (W.rankStandings ? W.rankStandings(r[0]) : r[0]) || [], res);
         var H = tn(f.homeTeam), A = tn(f.awayTeam);
         pred.innerHTML = "";
-        pred.appendChild(el("div", { class: "wf-pred-head" }, [el("span", { text: "Prediction" }), el("small", { class: "wf-muted", text: p.informed ? "Based on season goals, form and home advantage" : "Early-season estimate (home advantage only)" })]));
+        var sub = p.informed ? "Based on season goals, form and home advantage" : "Early-season estimate (home advantage only)";
+        if (done) {
+          var fav = p.home >= p.draw && p.home >= p.away ? "h" : p.away >= p.draw ? "a" : "d";
+          var act = f.homeScore > f.awayScore ? "h" : f.homeScore < f.awayScore ? "a" : "d";
+          sub = "Before kick-off · " + (fav === act ? "the favourite outcome happened" : "an upset against the prediction");
+        }
+        pred.appendChild(el("div", { class: "wf-pred-head" }, [el("span", { text: done ? "Pre-match prediction" : "Prediction" }), el("small", { class: "wf-muted", text: sub })]));
         pred.appendChild(el("div", { class: "wf-bar", role: "img", "aria-label": H + " win " + p.home + "%, draw " + p.draw + "%, " + A + " win " + p.away + "%" }, [
           el("span", { class: "wf-w", style: "width:" + p.home + "%" }), el("span", { class: "wf-d", style: "width:" + p.draw + "%" }), el("span", { class: "wf-l", style: "width:" + p.away + "%" })]));
         pred.appendChild(el("div", { class: "wf-legend" }, [

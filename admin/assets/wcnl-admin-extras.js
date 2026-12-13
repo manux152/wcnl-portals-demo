@@ -44,7 +44,7 @@
 
     // header
     root.appendChild(el("div", { class: "wa-top" }, [
-      el("div", null, [el("h1", { text: "Site & Assistant" }), el("p", { class: "wa-muted", text: "Change the site name shown on every portal, manage the website assistant and set up the match clock." })])
+      el("div", null, [el("h1", { text: "Site & Assistant" }), el("p", { class: "wa-muted", text: "Change the site name shown on every portal, manage the website assistant, the match clock, the footer and how media is displayed." })])
     ]));
 
     // branding
@@ -124,6 +124,48 @@
       mSum
     ]));
 
+    // footer band (main site)
+    var ft = d.footer || {};
+    var fEn = el("input", { type: "checkbox", checked: !!ft.enabled });
+    var fImg = ft.image || "";
+    var fTitle = el("input", { type: "text", maxlength: "120", value: ft.title || "", placeholder: "e.g. Western Conference" });
+    var fMotto = el("input", { type: "text", maxlength: "200", value: ft.motto || "", placeholder: "Motto, e.g. One league, one community" });
+    var fVision = el("textarea", { rows: "3", maxlength: "1500", placeholder: "Vision or mission statement" }); fVision.value = ft.vision || "";
+    var fLayout = el("select", null, [["left", "Image on the left"], ["right", "Image on the right"], ["center", "Centred"]].map(function (o) { return el("option", { value: o[0], text: o[1], selected: (ft.layout || "left") === o[0] ? "" : null }); }));
+    var fPrev = el("div", { class: "wa-imgbox" });
+    function drawImg() { fPrev.innerHTML = ""; fPrev.appendChild(fImg ? el("img", { src: (window.WCNL && WCNL.mediaUrl ? WCNL.mediaUrl(fImg) : fImg), alt: "" }) : el("span", { class: "wa-muted", text: "No image" })); }
+    drawImg();
+    var fFile = el("input", { type: "file", accept: "image/*", "data-wcnl-noedit": "", style: "display:none" });
+    var fMsg = el("small", { class: "wa-muted" });
+    fFile.addEventListener("change", function () {
+      var f = fFile.files && fFile.files[0]; fFile.value = ""; if (!f) return;
+      window.__wcnlAdminUpload(f, fMsg).then(function (url) { if (url) { fImg = url; drawImg(); } });
+    });
+    root.appendChild(el("section", { class: "wa-card" }, [
+      el("h2", { text: "Footer (main website)" }),
+      el("p", { class: "wa-muted", text: "Adds a band at the top of the public site's footer with an image and your motto or vision. Team portals have their own footer (see Team Portals)." }),
+      el("label", { class: "wa-switch" }, [fEn, el("span", { text: "Show this footer band on the public website" })]),
+      el("div", { class: "wa-imgrow" }, [fPrev, el("div", { class: "wa-field" }, [
+        el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [
+          el("button", { type: "button", class: "wa-btn", text: fImg ? "Change image" : "Upload image", onclick: function () { fFile.click(); } }),
+          el("button", { type: "button", class: "wa-btn wa-danger", text: "Remove image", onclick: function () { fImg = ""; drawImg(); } })
+        ]), fMsg, fFile, el("small", { text: "You can crop, rotate and adjust the image before it's saved." })])]),
+      el("div", { class: "wa-grid" }, [field("Heading", fTitle), field("Layout", fLayout)]),
+      field("Motto", fMotto), field("Vision / mission", fVision)
+    ]));
+
+    // media display
+    var md = d.media || {};
+    var mFit = el("select", null, [["contain", "Show the whole image or video (recommended, no forced zoom)"], ["cover", "Fill the frame (crops the edges)"]].map(function (o) { return el("option", { value: o[0], text: o[1], selected: (md.fit || "contain") === o[0] ? "" : null }); }));
+    var mBan = el("select", null, [["cover", "Fill the banner width"], ["contain", "Show the whole banner image"]].map(function (o) { return el("option", { value: o[0], text: o[1], selected: (md.banners || "cover") === o[0] ? "" : null }); }));
+    var mZoom = el("input", { type: "checkbox", checked: !!md.hover_zoom });
+    root.appendChild(el("section", { class: "wa-card" }, [
+      el("h2", { text: "Media display" }),
+      el("p", { class: "wa-muted", text: "How photos, logos and videos are shown on the public website and team portals." }),
+      el("div", { class: "wa-grid" }, [field("Photos, cards and videos", mFit), field("Large page banners", mBan)]),
+      el("label", { class: "wa-switch" }, [mZoom, el("span", { text: "Zoom images when the mouse hovers over a card" })])
+    ]));
+
     var status = el("span", { class: "wa-status", role: "status" });
     var save = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save changes", onclick: function () {
       var body = {
@@ -133,7 +175,9 @@
           contact_text: contact.value.trim(),
           faqs: faqs.filter(function (f) { return f.question.trim() && f.answer.trim(); }) },
         match: { half_minutes: +mHalf.value, halves: +mHalves.value, break_minutes: +mBreak.value, countdown_minutes: +mCount.value,
-          utc_offset: +mUtc.value, show_predictions: mPred.checked }
+          utc_offset: +mUtc.value, show_predictions: mPred.checked },
+        footer: { enabled: fEn.checked, image: fImg, title: fTitle.value.trim(), motto: fMotto.value.trim(), vision: fVision.value.trim(), layout: fLayout.value },
+        media: { fit: mFit.value, banners: mBan.value, hover_zoom: mZoom.checked }
       };
       var dropped = faqs.length - body.assistant.faqs.length;
       save.disabled = true; status.textContent = "Saving…"; status.className = "wa-status";
@@ -166,8 +210,26 @@
     ".wa-primary{background:hsl(var(--primary,222 100% 20%));border-color:transparent;color:hsl(var(--primary-foreground,0 0% 100%))}",
     ".wa-danger{color:#dc2626;border-color:#fecaca;padding:4px 10px}",
     ".wa-actions{display:flex;align-items:center;gap:12px;position:sticky;bottom:0;padding:12px 0;background:hsl(var(--background,0 0% 100%))}",
+    ".wa-imgrow{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.wa-imgbox{width:180px;height:110px;border:1px dashed hsl(var(--border,214 32% 91%));border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f8fafc}.wa-imgbox img{max-width:100%;max-height:100%;object-fit:contain}",
+    ".wa-page select{width:100%;padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px}",
     ".wa-status{font-size:14px}.wa-ok{color:#16a34a}.wa-err{color:#dc2626}.wa-error{border-color:#fecaca}"
   ].join("");
+
+  /** Opens the image editor (if loaded), then uploads the result through api/portal_admin.php. Resolves the stored URL or null. */
+  window.__wcnlAdminUpload = function (file, msgEl) {
+    var say = function (t) { if (msgEl) msgEl.textContent = t; };
+    var edit = window.WCNL && WCNL.editImage ? WCNL.editImage(file) : Promise.resolve(file);
+    return edit.then(function (f) {
+      if (!f) { say("Upload cancelled."); return null; }
+      if (f.size > 4 * 1024 * 1024) { say("That image is over 4 MB. Use the editor's resize option or pick a smaller one."); return null; }
+      say("Uploading…");
+      return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsDataURL(f); })
+        .then(function (dataUrl) { return fetch("/api/portal_admin.php?action=upload", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token() }, body: JSON.stringify({ image: dataUrl }) }); })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.success) throw new Error(j.message || "Upload failed (" + r.status + ")"); return j; }); })
+        .then(function (j) { say("Image uploaded. Remember to save."); return j.url; })
+        .catch(function (e) { say(e.message); return null; });
+    });
+  };
   var styled = false;
 
   window.__wcnlAdminBaseCss = function () { if (!styled) { var s = document.createElement("style"); s.setAttribute("data-wcnl", "admin-extras"); s.textContent = css; document.head.appendChild(s); styled = true; } };

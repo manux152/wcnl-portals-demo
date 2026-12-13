@@ -219,6 +219,47 @@
     overall.topScorers = Object.keys(all).map(function (k) { return all[k]; }).sort(function (a, b) { return b.goals - a.goals; }).slice(0, 5);
     return { success: true, data: { team: { id: tid, name: team.name }, overall: overall, competitions: comps } };
   }
+  // ---- team portals (footer, colours, admin access) — demo state in localStorage
+  var PT_KEY = "wcnl:demoPortal";
+  function ptState() {
+    var st = null; try { st = JSON.parse(localStorage.getItem(PT_KEY) || "null"); } catch (e) {}
+    if (!st) { st = { teams: {} };
+      st.teams[1] = { allow_theme: true, theme: { primary: "#c8102e", accent: "#ffffff", navBg: "#7a0a1c", navText: "#ffffff", footerBg: "#7a0a1c", footerText: "#ffffff", footerAccent: "#ffd166" },
+        footer: { enabled: true, image: LOGOS[0], title: "Rapudo Saints", motto: "Faith, grit and goals", vision: "To grow the best youth football programme in the west and give every player a pathway.", layout: "left" } };
+      st.teams[2] = { allow_theme: false, theme: {}, footer: { enabled: true, image: LOGOS[1], title: "Riverside United FC", motto: "United by the river", vision: "", layout: "center" } };
+    }
+    return st;
+  }
+  function ptGet(tid) { var t = ptState().teams[tid] || {}; return { team_id: tid, allow_theme: !!t.allow_theme, theme: t.theme || {}, footer: t.footer || { enabled: false, image: "", title: "", motto: "", vision: "", layout: "left" } }; }
+  function ptSave(tid, f) { var st = ptState(), t = st.teams[tid] || (st.teams[tid] = {}); ["allow_theme", "theme", "footer"].forEach(function (k) { if (k in f) t[k] = f[k]; });
+    try { localStorage.setItem(PT_KEY, JSON.stringify(st)); } catch (e) { return null; } return ptGet(tid); }
+  function demoExtras() { var e = null; try { e = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (x) {} return e || {}; }
+  function demoMedia() { return demoExtras().media || { fit: "contain", banners: "cover", hover_zoom: false }; }
+  function demoFooter() { return demoExtras().footer || { enabled: true, image: DEMO_LOGO, title: "Western Conference", motto: "One league. One community.", vision: "Growing football across the west, from grassroots to the top flight, with fair play at the heart of every match.", layout: "left" }; }
+  function bodyOf(init) { try { return JSON.parse((init && init.body) || "{}"); } catch (e) { return {}; } }
+  function teamManage(act, q, init) {
+    var b = bodyOf(init), slug = q.get("slug") || b.slug;
+    if (act === "public") { var t = teams.filter(function (x) { return x.slug === slug; })[0]; if (!t) return { success: false, message: "Team not found", _status: 404 };
+      var p = ptGet(t.id); return { success: true, data: { team_id: t.id, name: t.name, theme: p.allow_theme ? p.theme : {}, footer: p.footer, media: demoMedia() } }; }
+    if (act === "login") { var lt = teams.filter(function (x) { return x.slug === slug; })[0];
+      if (!lt || !b.username || !b.password) return { success: false, message: "Enter your username and password", _status: 400 };
+      return { success: true, token: "demo." + lt.id, user: { name: b.username, role: "team_manager" }, team: { id: lt.id, name: lt.name } }; }
+    var auth = ((init && init.headers && (init.headers.Authorization || init.headers.authorization)) || "").replace(/^Bearer\s+/, "");
+    var tid = +(auth.split(".")[1] || 0); if (!tid) return { success: false, message: "Please sign in again", _status: 401 };
+    if (act === "get") return { success: true, data: ptGet(tid) };
+    if (act === "save") { var cur = ptGet(tid), f = {};
+      if (b.footer) f.footer = b.footer;
+      if (b.theme) { if (!cur.allow_theme) return { success: false, message: "Your league admin has not turned on colour changes for this team yet.", _status: 403 }; f.theme = b.theme; }
+      var sv = ptSave(tid, f); return sv ? { success: true, data: sv, message: "Saved" } : { success: false, message: "Demo storage is full. Try a smaller image." }; }
+    if (act === "upload") return { success: true, id: 0, url: b.image };
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
+  function portalAdmin(act, init) {
+    var b = bodyOf(init);
+    if (act === "upload") return { success: true, id: 0, url: b.image };
+    if (act === "save_team") { var sv = ptSave(+b.team_id, b); return sv ? { success: true, data: sv, message: "Saved" } : { success: false, message: "Demo storage is full. Try a smaller image." }; }
+    return { success: true, data: teams.map(function (t) { var p = ptGet(t.id); return { id: t.id, name: t.name, logo: t.logo, slug: t.slug, team_id: t.id, allow_theme: p.allow_theme, theme: p.theme, footer: p.footer }; }) };
+  }
   function route(url, init) {
     var u = new URL(url, location.href), file = u.pathname.split("/").pop(), q = u.searchParams, act = q.get("action") || "list";
     var slug = q.get("slug"), id = +(q.get("id") || 0);
@@ -291,6 +332,8 @@
           homeStats: tstats(mf.home_team_id), awayStats: tstats(mf.away_team_id),
           headToHead: fixtures.filter(function (f) { return f.id !== mf.id && f.status === "completed" && pair.indexOf(f.home_team_id) >= 0 && pair.indexOf(f.away_team_id) >= 0; })
             .map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
+      case "team_manage.php": return teamManage(q.get("action") || "public", q, init);
+      case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init);
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);
       case "settings.php":
         var sv = null; try { sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (e) {}
@@ -302,9 +345,10 @@
           contact_text: "For anything else, please use the Contact page.",
           faqs: [{ question: "How do I register a team?", answer: "Team managers can register through the league office. Registration for next season opens in January.", keywords: "register, registration, join, sign up" },
                  { question: "How much are tickets?", answer: "Entry to league matches is free unless the home club announces otherwise.", keywords: "ticket, tickets, entry, price, cost" }] } };
+        if (!ex.footer) ex.footer = demoFooter(); if (!ex.media) ex.media = demoMedia();
         if (!ex.match) ex.match = { half_minutes: 45, halves: 2, break_minutes: 15, countdown_minutes: 30, show_predictions: true, utc_offset: 3 };
-        if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
-        if (q.has("public")) { var pb = {}; for (var bk in ex.branding) pb[bk] = ex.branding[bk]; pb.logo_url = DEMO_LOGO; return { success: true, data: { branding: pb } }; }
+        if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; if (b.footer) ex.footer = b.footer; if (b.media) ex.media = b.media; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
+        if (q.has("public")) { var pb = {}; for (var bk in ex.branding) pb[bk] = ex.branding[bk]; pb.logo_url = DEMO_LOGO; return { success: true, data: { branding: pb, footer: ex.footer, media: ex.media } }; }
         return { success: true, data: ex };
       default: return { success: true, data: [] };
     }
@@ -314,7 +358,8 @@
     var url = typeof input === "string" ? input : (input && input.url) || "";
     if (/\.php(\?|$)/.test(url)) {
       var body = route(url, init);
-      return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } }));
+      var code = (body && body._status) || 200; if (body) delete body._status;
+      return Promise.resolve(new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } }));
     }
     return realFetch(input, init);
   };

@@ -154,7 +154,7 @@
   }
 
   // Phone layout (≤640px): each row becomes a CSS grid, so the key columns can move up front without touching
-  // React's DOM order: Pos | Team | Pts | then the rest (P W D L GF GA GD) and Last 5 at the far end.
+  // React's DOM order: Pos | Team | P W D L Pts GF GA GD | Last 5 (person's order). Desktop uses the same grid order.
   function tagColumns(table) {
     var hr = table.tHead.rows[0], heads = [].map.call(hr.cells, headText), n = heads.length;
     table.classList.add("wlt-m");
@@ -162,15 +162,20 @@
     heads.forEach(function (h, i) {
       var role = i === 0 ? "pos" : h === "team" ? "team" : (h === "pts" || h === "points") ? "pts" : h === "last 5" ? "form" : h === "gd" ? "gd" : h === "qualify" ? "q" : "x";
       var w = role === "pos" ? "34px" : role === "team" ? "var(--wlt-tw,132px)" : role === "pts" ? "42px" : role === "form" ? "124px" : role === "gd" ? "46px" : role === "q" ? "70px" : "38px";
-      var order = role === "pos" ? 1 : role === "team" ? 2 : role === "pts" ? 3 : role === "form" ? 99 : 10 + i;
-      cols.push({ i: i, role: role, w: w, order: order });
+      var dw = role === "pos" ? "44px" : role === "team" ? "minmax(170px,1fr)" : role === "pts" ? "56px" : role === "form" ? "150px" : role === "q" ? "96px" : "minmax(46px,64px)";
+      var order = role === "pos" ? 1 : role === "team" ? 2 : role === "form" ? 999 : 10 + 2 * i;
+      cols.push({ i: i, role: role, w: w, dw: dw, order: order, h: h });
     });
+    // Pts goes straight after L (lost), when the table has an L column
+    var lc = cols.filter(function (c) { return c.h === "l" || c.h === "lost"; })[0], pc = cols.filter(function (c) { return c.role === "pts"; })[0];
+    if (lc && pc) pc.order = lc.order + 1;
     var sorted = cols.slice().sort(function (a, b) { return a.order - b.order; });
     table.style.setProperty("--wlt-cols", sorted.map(function (c) { return c.w; }).join(" "));
+    table.style.setProperty("--wlt-cols-d", sorted.map(function (c) { return c.dw; }).join(" "));
     [].forEach.call(table.rows, function (tr) {
       [].forEach.call(tr.cells, function (td, i) { var c = cols[i]; if (!c) return; td.setAttribute("data-wlt", c.role); td.style.order = c.order; });
     });
-    var rest = cols.filter(function (c) { return c.order >= 10; }).map(function (c) { return String(hr.cells[c.i].textContent || "").trim(); }).filter(Boolean);
+    var rest = cols.slice().sort(function (a, b) { return a.order - b.order; }).filter(function (c) { return c.order >= 10; }).map(function (c) { return String(hr.cells[c.i].textContent || "").trim(); }).filter(Boolean);
     if (rest.indexOf("Last 5") < 0) rest.push("Last 5");
     var sc = table.closest(".wlt-scroll");
     if (sc && rest.length && !sc.previousElementSibling?.classList?.contains("wlt-hint")) {
@@ -196,7 +201,7 @@
     var keys = {}; rows.slice(1).forEach(function (r) { if (r.children[1]) keys[norm(teamName(r.children[1]))] = 1; });
     rows.forEach(function (r) { [].forEach.call(r.children, function (c, i) {
       var h = c.classList.contains("wlt-fh") || c.classList.contains("wlt-fc") ? "last 5" : hdTxt[i];
-      c.style.setProperty("--wlt-o", i === 0 ? 1 : i === 1 ? 2 : h === "pts" ? 3 : h === "last 5" ? 99 : 10 + i);
+      c.style.setProperty("--wlt-o", i === 0 ? 1 : i === 1 ? 2 : h === "last 5" ? 99 : 10 + i);
     }); });
     var need = rows.slice(1).filter(function (r) { return r.children[1] && r.getAttribute("data-wlt-k") !== norm(teamName(r.children[1])); });
     if (!need.length) return;
@@ -242,6 +247,10 @@
     ".wlt-gwrap.wlt-moved>.wlt-grow>:nth-child(2){box-shadow:6px 0 8px -6px rgba(0,0,0,.35)}",
     /* ---- phones: slim fixed columns, Pts + Last 5 up front, rest swipes ---- */
     ".wlt-hint{display:none}",
+    "@media (min-width:641px){table.wlt-m{display:block;width:100%}table.wlt-m>thead,table.wlt-m>tbody{display:block}" +
+      "table.wlt-m tr{display:grid;grid-template-columns:var(--wlt-cols-d);align-items:stretch}" +
+      "table.wlt-m th,table.wlt-m td{display:flex;align-items:center;justify-content:center;min-width:0}" +
+      "table.wlt-m [data-wlt=pos],table.wlt-m [data-wlt=team]{justify-content:flex-start}table.wlt-m [data-wlt=team]{left:44px!important}table.wlt-m td[data-wlt=pts]{font-weight:800}}",
     "@media (max-width:640px){" +
       "table.wlt-m{display:block;width:max-content;min-width:100%}table.wlt-m>thead,table.wlt-m>tbody{display:block}" +
       "table.wlt-m tr{display:grid;grid-template-columns:var(--wlt-cols);align-items:stretch}" +
@@ -262,7 +271,7 @@
       ".wlt-hint-ic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#c9a227;color:#0a1f44;font-weight:800;animation:wltNudge 1.6s ease-in-out 3}" +
       "@keyframes wltNudge{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}" +
       ".wlt-hint.wlt-hint-done{opacity:0;max-height:0;margin:0}" +
-      ".wlt-gwrap>.wlt-grow{grid-template-columns:26px 124px 42px 56px 46px 124px!important;min-width:418px}" +
+      ".wlt-gwrap>.wlt-grow{grid-template-columns:26px 124px 56px 46px 42px 124px!important;min-width:418px}" +
       ".wlt-gwrap>.wlt-grow>:nth-child(2){left:26px}.wlt-gwrap>.wlt-grow .wcnl-ta{width:24px!important;height:24px!important;min-width:24px}" +
       ".wlt-gwrap>.wlt-grow>*{font-size:13px;order:var(--wlt-o,0)}.wlt-gwrap>.wlt-grow>.wlt-fh,.wlt-gwrap>.wlt-grow>.wlt-fc{order:99}" +
     "}",

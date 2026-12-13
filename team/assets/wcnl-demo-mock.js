@@ -25,6 +25,9 @@
     fx(91, 1, 0, -4, "completed", 1, 2), fx(92, 3, 2, -4, "completed", 2, 2), fx(93, 5, 4, -5, "completed", 0, 1),
     fx(81, 0, 2, -11, "completed", 3, 0), fx(82, 4, 1, -11, "completed", 1, 3), fx(83, 3, 5, -12, "completed", 2, 1)
   ];
+  var CUP = "Western Cup 2026";
+  [fx(201, 0, 3, -7, "completed", 2, 1), fx(202, 1, 4, -7, "completed", 0, 1), fx(203, 2, 5, -8, "completed", 1, 1), fx(204, 0, 4, 6, "scheduled", null, null)]
+    .forEach(function (f) { f.division = f.division_name = CUP; f.competition_id = 2; fixtures.push(f); });
   // today's games so the countdown, live clock and half-time break can be seen (times in the league time zone)
   var OFF = 3; try { var _sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); if (_sv && _sv.match && isFinite(+_sv.match.utc_offset)) OFF = +_sv.match.utc_offset; } catch (e) {}
   function today(id, h, a, minsFromNow) {
@@ -149,6 +152,73 @@
     }
     return { success: false, message: "Unknown action" };
   }
+  function mockEvents(mf) {
+    function squad(tid) { return players.filter(function (p) { return p.team_id === tid; }); }
+    var goals = [], cards = [];
+    if (mf.status === "completed") {
+      [["home", mf.home_team_id, mf.homeScore], ["away", mf.away_team_id, mf.awayScore]].forEach(function (x, si) {
+        var sq = squad(x[1]).filter(function (p) { return p.position !== "Goalkeeper"; });
+        for (var g = 0; g < x[2]; g++) { var p = sq[(g + mf.id) % sq.length]; goals.push({ playerId: p.id, player: p.name, teamId: x[1], side: x[0], minute: 9 + ((g * 23 + mf.id * 7 + si * 11) % 80), type: g === 1 && si === 0 ? "penalty" : "regular" }); }
+        var cp = sq[(mf.id + si) % sq.length]; cards.push({ playerId: cp.id, player: cp.name, teamId: x[1], side: x[0], card: "yellow", minute: 30 + ((mf.id * 13 + si * 17) % 55) });
+      });
+      if (mf.id % 2) { var rp = squad(mf.away_team_id)[1]; cards.push({ playerId: rp.id, player: rp.name, teamId: mf.away_team_id, side: "away", card: "red", minute: 78 }); }
+      goals.sort(function (a, b) { return a.minute - b.minute; }); cards.sort(function (a, b) { return a.minute - b.minute; });
+    }
+    return { goals: goals, cards: cards };
+  }
+  function ordinal(n) { var s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+  function teamSeason(tid) {
+    var team = teams.filter(function (t) { return t.id === tid; })[0]; if (!team) return { success: false, message: "Team not found" };
+    var today = iso(0), done = function (f) { return f.status === "completed" && f.homeScore != null; };
+    var groups = {}; fixtures.forEach(function (f) { (groups[f.division] = groups[f.division] || []).push(f); });
+    function blank(t) { return { id: t.id, name: t.name, played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0, gd: 0, points: 0 }; }
+    function brief(f) { if (!f) return null; var h = f.home_team_id === tid, o = { id: f.id, date: f.date, time: f.time, home: h, opponent: h ? f.awayTeam.name : f.homeTeam.name };
+      if (f.homeScore != null) { var us = h ? f.homeScore : f.awayScore, th = h ? f.awayScore : f.homeScore; o.score = us + "–" + th; o.result = us > th ? "W" : us === th ? "D" : "L"; } return o; }
+    var overall = blank(team), ofx = [], comps = [];
+    Object.keys(groups).forEach(function (name) {
+      var fx = groups[name], mine = fx.filter(function (f) { return f.home_team_id === tid || f.away_team_id === tid; });
+      if (!mine.length) return;
+      var league = name !== CUP, rows = {};
+      if (league) teams.forEach(function (t) { rows[t.id] = blank(t); });
+      fx.forEach(function (f) {
+        [[f.homeTeam, f.homeScore, f.awayScore], [f.awayTeam, f.awayScore, f.homeScore]].forEach(function (x) {
+          var r = rows[x[0].id] || (rows[x[0].id] = blank(x[0])); if (!done(f)) return;
+          r.played++; r.gf += x[1]; r.ga += x[2]; r.gd = r.gf - r.ga; if (x[1] > x[2]) { r.wins++; r.points += 3; } else if (x[1] === x[2]) { r.draws++; r.points++; } else r.losses++;
+        });
+      });
+      var tb = Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) {
+        if (!!a.played !== !!b.played) return a.played ? -1 : 1; if (!a.played) return a.name.localeCompare(b.name);
+        return b.points - a.points || b.gd - a.gd || b.gf - a.gf || b.wins - a.wins || a.name.localeCompare(b.name); });
+      tb.forEach(function (r, i) { r.pos = i + 1; });
+      var me = tb.filter(function (r) { return r.id === tid; })[0];
+      var played = mine.filter(done).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      var up = mine.filter(function (f) { return !done(f) && f.date >= today; }).sort(function (a, b) { return a.date > b.date ? 1 : -1; });
+      var sc = {}, cards = { yellow: 0, red: 0 }, cs = 0, big = null;
+      played.forEach(function (f) {
+        var ev = mockEvents(f); ev.goals.forEach(function (g) { if (g.teamId === tid) { sc[g.playerId] = sc[g.playerId] || { id: g.playerId, name: g.player, goals: 0 }; sc[g.playerId].goals++; } });
+        ev.cards.forEach(function (c) { if (c.teamId === tid) cards[c.card]++; });
+        var b = brief(f), p2 = b.score.split("–").map(Number); if (!p2[1]) cs++; if (p2[0] > p2[1] && (!big || p2[0] - p2[1] > big.margin)) { big = b; big.margin = p2[0] - p2[1]; }
+        ofx.push(f);
+      });
+      var lb = brief(played[0]);
+      comps.push({ key: name, name: league ? "WCNL Premier League 2026" : name, type: league ? "league" : "cup", record: me, position: league ? me.pos : null, teams: tb.length,
+        positionLabel: league ? (me.played ? ordinal(me.pos) + " of " + tb.length : "Not started") : (up.length ? "Still in the competition" : lb && lb.result === "L" ? "Knocked out" : "Waiting for the next round"),
+        table: league ? tb.map(function (r) { return { pos: r.pos, id: r.id, name: r.name, played: r.played, wins: r.wins, draws: r.draws, losses: r.losses, gd: r.gd, points: r.points, isTeam: r.id === tid }; }) : [],
+        form: played.slice(0, 5).map(function (f) { return brief(f).result; }), cleanSheets: cs, biggestWin: big,
+        topScorers: Object.keys(sc).map(function (k) { return sc[k]; }).sort(function (a, b) { return b.goals - a.goals; }).slice(0, 5), cards: cards,
+        next: brief(up[0]), last: lb, matches: mine.length });
+    });
+    comps.sort(function (a, b) { return a.type !== b.type ? (a.type === "league" ? -1 : 1) : b.matches - a.matches; });
+    comps.forEach(function (c, i) { c.primary = i === 0; });
+    var all = {}; ofx.sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (f) {
+      var b = brief(f), p2 = b.score.split("–").map(Number); overall.played++; overall.gf += p2[0]; overall.ga += p2[1];
+      if (b.result === "W") { overall.wins++; overall.points += 3; } else if (b.result === "D") { overall.draws++; overall.points++; } else overall.losses++;
+      mockEvents(f).goals.forEach(function (g) { if (g.teamId === tid) { all[g.playerId] = all[g.playerId] || { id: g.playerId, name: g.player, goals: 0 }; all[g.playerId].goals++; } });
+    });
+    overall.gd = overall.gf - overall.ga; overall.form = ofx.slice(0, 5).map(function (f) { return brief(f).result; });
+    overall.topScorers = Object.keys(all).map(function (k) { return all[k]; }).sort(function (a, b) { return b.goals - a.goals; }).slice(0, 5);
+    return { success: true, data: { team: { id: tid, name: team.name }, overall: overall, competitions: comps } };
+  }
   function route(url, init) {
     var u = new URL(url, location.href), file = u.pathname.split("/").pop(), q = u.searchParams, act = q.get("action") || "list";
     var slug = q.get("slug"), id = +(q.get("id") || 0);
@@ -191,6 +261,7 @@
           stats: { appearances: 8, goals: pl.goals, assists: pl.assists, yellowCards: 1, redCards: 0, cleanSheets: pl.position === "Goalkeeper" ? 3 : 0 },
           recentGoals: pl.goals ? [{ minute: 34, date: iso(-4), homeTeam: teams[1].name, awayTeam: teams[0].name, homeScore: 1, awayScore: 2 }] : [],
           teamForm: fixtures.filter(function (f) { return f.status === "completed" && (f.home_team_id === tm.id || f.away_team_id === tm.id); }).map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
+      case "team_season_stats.php": return teamSeason(+(q.get("team_id") || 0));
       case "match_details.php":
         var mf = fixtures.filter(function (f) { return f.id === id; })[0];
         if (!mf) return { success: false, message: "Fixture not found" };
@@ -204,8 +275,8 @@
           });
           st.points = st.wins * 3 + st.draws; st.form = st.form.slice(0, 5); return st;
         }
-        var goals = [], cards = [];
-        if (mf.status === "completed") {
+        var ev = mockEvents(mf), goals = ev.goals, cards = ev.cards;
+        if (false) {
           [["home", mf.home_team_id, mf.homeScore], ["away", mf.away_team_id, mf.awayScore]].forEach(function (x, si) {
             var sq = squad(x[1]).filter(function (p) { return p.position !== "Goalkeeper"; });
             for (var g = 0; g < x[2]; g++) { var p = sq[(g + mf.id) % sq.length]; goals.push({ playerId: p.id, player: p.name, side: x[0], minute: 9 + ((g * 23 + mf.id * 7 + si * 11) % 80), type: g === 1 && si === 0 ? "penalty" : "regular" }); }

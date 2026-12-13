@@ -35,8 +35,27 @@
   }
   var cache = {};
   function once(k, fn) { return cache[k] || (cache[k] = fn().catch(function (e) { delete cache[k]; throw e; })); }
-  function standings() { return once("st", function () { return W.load ? W.load.standings() : api("/standings.php").then(function (d) { return Array.isArray(d) ? d : []; }); }); }
-  function results() { return once("rs", function () { return W.load ? W.load.results() : api("/fixtures.php?action=list&type=results&limit=60"); }); }
+  function tableFromResults(res) {
+    var t = {};
+    (res || []).forEach(function (f) {
+      if (f.homeScore == null || f.awayScore == null) return;
+      [[f.homeTeam, f.homeScore, f.awayScore], [f.awayTeam, f.awayScore, f.homeScore]].forEach(function (x) {
+        var n = tn(x[0]); if (!n) return;
+        var r = t[n] || (t[n] = { id: x[0] && x[0].id, name: n, played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, points: 0 });
+        r.played++; r.goalsFor += +x[1]; r.goalsAgainst += +x[2];
+        if (x[1] > x[2]) { r.wins++; r.points += 3; } else if (x[1] == x[2]) { r.draws++; r.points++; } else r.losses++;
+      });
+    });
+    return Object.keys(t).map(function (k) { var r = t[k]; r.goalDifference = r.goalsFor - r.goalsAgainst; return r; });
+  }
+  function standings() {
+    return once("st", function () {
+      if (W.load) return W.load.standings();
+      if ((window.WNCL_CONFIG || {}).FIXTURES_TABLE_FROM_RESULTS) return results().then(tableFromResults);
+      return api("/standings.php").then(function (d) { return Array.isArray(d) && d.length ? d : results().then(tableFromResults); }, function () { return results().then(tableFromResults); });
+    });
+  }
+  function results() { return once("rs", function () { return W.load ? W.load.results() : api("/fixtures.php?action=list&type=results&limit=200").then(function (d) { return (Array.isArray(d) ? d : []).map(normFixture); }); }); }
 
   // ---------------------------------------------------------------- prediction
   function poisson(l, k) { var p = Math.exp(-l); for (var i = 1; i <= k; i++) p *= l / i; return p; }
@@ -77,7 +96,8 @@
     if (!t) return null;
     var p = f.date.split("-").map(Number), hm = t.split(":").map(Number);
     var off = Number(c.utc_offset); if (!isFinite(off)) off = 3;
-    return new Date(Date.UTC(p[0], p[1] - 1, p[2], hm[0], hm[1]) - off * 3600000);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2], hm[0], hm[1]) - off * 3600000);
+    return isNaN(d.getTime()) ? null : d;
   }
   function mmss(ms) { ms = Math.max(0, Math.floor(ms / 1000)); var h = Math.floor(ms / 3600), m = Math.floor((ms % 3600) / 60), s = ms % 60; return (h ? h + ":" + ("0" + m).slice(-2) : m) + ":" + ("0" + s).slice(-2); }
   var PERIOD = ["1st half", "2nd half", "3rd period", "4th period"];
@@ -207,7 +227,7 @@
     ".wf-clock{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;font-variant-numeric:tabular-nums}",
     ".wf-countdown{background:#fff7e6;color:#92400e;border:1px solid #fcd34d}.wf-live{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}",
     ".wf-break{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe}.wf-ft{background:#f3f4f6;color:#374151;border:1px solid #e5e7eb}",
-    ".wf-sub{font-size:13px;opacity:.85}.wf-dot{width:9px;height:9px;border-radius:50%;background:#dc2626;animation:wfp 1.2s infinite}@keyframes wfp{0%{box-shadow:0 0 0 0 rgba(220,38,38,.6)}70%{box-shadow:0 0 0 8px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}",
+    ".wf-clock[hidden]{display:none}.wf-sub{font-size:13px;opacity:.85}.wf-dot{width:9px;height:9px;border-radius:50%;background:#dc2626;animation:wfp 1.2s infinite}@keyframes wfp{0%{box-shadow:0 0 0 0 rgba(220,38,38,.6)}70%{box-shadow:0 0 0 8px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}",
     ".wf-pred{display:grid;gap:6px}.wf-pred-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.wf-pred-head span{font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.06em}",
     ".wf-bar{display:flex;height:12px;border-radius:999px;overflow:hidden;background:#e5e7eb}.wf-bar span{display:block;height:100%}",
     ".wf-w{background:#16a34a}.wf-d{background:#9ca3af}.wf-l{background:#dc2626}",
@@ -230,12 +250,22 @@
   ].join("");
   var styled = false, Comp = null;
 
+  /** Accept both camelCase fixtures (main site) and snake_case rows (team portal). */
+  function normFixture(x) {
+    if (x.fixture_date == null && x.home_team_name == null) return x;
+    var num = function (v) { return v == null || v === "" ? null : +v; };
+    return { id: x.id, date: x.date && /^\d{4}-/.test(x.date) ? x.date : x.fixture_date, time: (x.fixture_time || x.time || "").slice(0, 5),
+      homeTeam: x.homeTeam || { id: x.home_team_id, name: x.home_team_name }, awayTeam: x.awayTeam || { id: x.away_team_id, name: x.away_team_name },
+      homeScore: num(x.home_score != null ? x.home_score : x.homeScore), awayScore: num(x.away_score != null ? x.away_score : x.awayScore),
+      status: x.status, venue: x.venue || x.venue_name || "", division: x.division || "" };
+  }
+
   /** Called from the patched Fixtures page: returns a React component rendered under each card. */
   window.__wcnlFixtureExtras = function (React, J) {
     if (Comp) return Comp;
     Comp = function WcnlFixtureExtras(props) {
       var ref = React.useRef(null);
-      var f = props.fixture || {};
+      var f = normFixture(props.fixture || {});
       var key = [f.id, f.date, f.time, f.status, f.homeScore, f.awayScore].join("|");
       React.useEffect(function () {
         if (!styled) { var s = document.createElement("style"); s.setAttribute("data-wcnl", "fixtures"); s.textContent = css; document.head.appendChild(s); styled = true; }

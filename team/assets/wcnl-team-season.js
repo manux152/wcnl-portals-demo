@@ -54,7 +54,7 @@
         ]);
       })));
     }
-    if ((o.topScorers || []).length) box.appendChild(scorers(o.topScorers, "Top scorers (all competitions)"));
+    box.appendChild(leaders(d, "all"));
     return box;
   }
   function scorers(list, title) {
@@ -91,9 +91,48 @@
       ]),
       matchLine("Next", c.next), matchLine("Last", c.last)]);
     grid.appendChild(facts);
-    if ((c.topScorers || []).length) grid.appendChild(scorers(c.topScorers, "Top scorers"));
     box.appendChild(grid);
+    box.appendChild(leaders(D, c.key));
     return box;
+  }
+
+  /** Top scorers, top assists and the managers' MVP side by side, with a competition filter. */
+  var D = null;
+  function leaders(d, startKey) {
+    var comps = d.competitions || [], opts = [{ key: "all", name: "All competitions", data: d.overall || {} }].concat(comps.map(function (c) { return { key: c.key, name: c.name, data: c }; }));
+    var cur = opts.filter(function (o) { return o.key === startKey; })[0] || opts[0];
+    var grid = el("div", { class: "ts-lgrid" }), chips = el("div", { class: "ts-chips", role: "group", "aria-label": "Competition" });
+    var wrap = el("div", { class: "ts-leaders" }, [el("div", { class: "ts-lhead" }, [el("span", { class: "ts-h", text: "Team leaders" }), opts.length > 1 ? chips : el("span", { class: "ts-muted", text: cur.name })]), grid]);
+    function list(items, unit, field) {
+      return el("ol", { class: "ts-scorers ts-rank" }, items.map(function (p, i) {
+        var n = p[field] || 0;
+        return el("li", { class: i === 0 ? "ts-first" : "" }, [el("span", { class: "ts-rk", text: String(i + 1) }), playerLink(p), el("b", { text: n + " " + unit + (n === 1 ? "" : "s") })]);
+      }));
+    }
+    function draw() {
+      grid.innerHTML = "";
+      Array.prototype.forEach.call(chips.children, function (b) { var on = b.getAttribute("data-key") === String(cur.key); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+      var x = cur.data || {}, sc = x.topScorers || [], as = x.topAssists || { source: "none", list: [] }, alist = Array.isArray(as) ? as : (as.list || []), m = x.mvp;
+      grid.appendChild(el("div", { class: "ts-block ts-lcard" }, [el("div", { class: "ts-lt" }, [el("span", { class: "ts-ic", text: "⚽" }), el("span", { class: "ts-h", text: "Top scorers" })]),
+        sc.length ? list(sc, "goal", "goals") : el("p", { class: "ts-muted", text: "No goals recorded yet." })]));
+      grid.appendChild(el("div", { class: "ts-block ts-lcard" }, [el("div", { class: "ts-lt" }, [el("span", { class: "ts-ic", text: "🎯" }), el("span", { class: "ts-h", text: "Top assists" })]),
+        alist.length ? list(alist, "assist", "assists") : el("p", { class: "ts-muted", text: "No assists recorded yet." }),
+        as.source === "season" && alist.length ? el("p", { class: "ts-note", text: "Season totals: assists aren't recorded per match yet, so this list is the same for every competition." }) : null]));
+      var mv = el("div", { class: "ts-block ts-lcard ts-mvp" + (m ? "" : " ts-empty") }, [el("div", { class: "ts-lt" }, [el("span", { class: "ts-ic", text: "★" }), el("span", { class: "ts-h", text: "MVP" }), el("span", { class: "ts-mvp-c", text: cur.name })])]);
+      if (m) {
+        var init = String(m.name || "?").split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase();
+        var ph = el("div", { class: "ts-mvp-ph" });
+        if (m.photo) { var im = el("img", { src: m.photo, alt: "" }); im.onerror = function () { ph.textContent = init; }; ph.appendChild(im); } else ph.textContent = init;
+        mv.appendChild(el("div", { class: "ts-mvp-row" }, [ph, el("div", null, [el("div", { class: "ts-mvp-name" }, [playerLink(m)]),
+          el("div", { class: "ts-muted", text: [m.position, m.number ? "#" + m.number : null, (m.goals || 0) + " goal" + (m.goals === 1 ? "" : "s")].filter(Boolean).join(" · ") })])]));
+        if (m.note) mv.appendChild(el("p", { class: "ts-mvp-note", text: "“" + m.note + "”" }));
+        mv.appendChild(el("p", { class: "ts-note", text: "Chosen by the team's managers" }));
+      } else mv.appendChild(el("p", { class: "ts-muted", text: "The team's managers haven't named an MVP for " + (cur.key === "all" ? "the season" : cur.name) + " yet." }));
+      grid.appendChild(mv);
+    }
+    opts.forEach(function (o) { chips.appendChild(el("button", { type: "button", class: "ts-chip", "data-key": o.key, text: o.name, onclick: function () { cur = o; draw(); } })); });
+    draw();
+    return wrap;
   }
 
   function render(root, teamId) {
@@ -104,7 +143,7 @@
     if (!teamId) { body.innerHTML = ""; body.appendChild(el("p", { class: "ts-muted ts-center", text: "Season stats will appear here once the team is set up." })); return; }
     fetch("/api/team_season_stats.php?team_id=" + encodeURIComponent(teamId)).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || !j.success) throw new Error((j && j.message) || "No data");
-      var d = j.data, comps = d.competitions || [];
+      var d = j.data, comps = d.competitions || []; D = d;
       root.querySelector(".ts-subtitle").textContent = comps.length > 1 ? comps.length + " competitions this season · updated automatically" : (comps[0] ? comps[0].name : "This season") + " · updated automatically";
       body.innerHTML = "";
       var tabs = comps.length > 1 ? ["All competitions"].concat(comps.map(function (c) { return c.name; })) : null;
@@ -159,7 +198,23 @@
     ".ts-mlabel{font-weight:700;text-transform:uppercase;font-size:.72rem;letter-spacing:.06em;color:hsl(var(--muted-foreground));padding-top:.15rem}",
     ".ts-res.ts-W{background:none;color:#16a34a}.ts-res.ts-D{background:none;color:#6b7280}.ts-res.ts-L{background:none;color:#dc2626}",
     ".ts-scorers{margin:0;padding-left:1.2rem;display:grid;gap:.35rem;font-size:.9rem}.ts-scorers li{padding-left:.2rem}.ts-scorers b{float:right;font-weight:700}",
-    ".ts-link{color:inherit;text-decoration:none;text-underline-offset:2px}"
+    ".ts-link{color:inherit;text-decoration:none;text-underline-offset:2px}",
+    ".ts-leaders{display:grid;gap:.75rem}.ts-lhead{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap}",
+    ".ts-chips{display:flex;gap:.4rem;flex-wrap:wrap}.ts-chip{border:1px solid hsl(var(--border));background:hsl(var(--background));color:hsl(var(--foreground));border-radius:999px;padding:.3rem .8rem;font-size:.8rem;font-weight:600;cursor:pointer}",
+    ".ts-chip.on{background:hsl(var(--team-primary,var(--primary)));color:hsl(var(--primary-foreground));border-color:transparent}",
+    ".ts-lgrid{display:grid;gap:1rem}@media(min-width:900px){.ts-lgrid{grid-template-columns:repeat(3,1fr)}}",
+    ".ts-lcard{border-top:3px solid hsl(var(--team-accent,var(--accent)))}.ts-lt{display:flex;align-items:center;gap:.45rem}.ts-ic{font-size:1rem;line-height:1}",
+    ".ts-rank{list-style:none;padding:0}.ts-rank li{display:flex;align-items:center;gap:.6rem;padding:.2rem 0}.ts-rank li b{margin-left:auto;float:none}",
+    ".ts-rk{width:1.5rem;height:1.5rem;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700;background:hsl(var(--muted,210 40% 96%));color:hsl(var(--muted-foreground))}",
+    ".ts-first .ts-rk{background:hsl(var(--team-accent,var(--accent)));color:hsl(var(--accent-foreground))}.ts-first{font-weight:700}",
+    ".ts-note{font-size:.75rem;color:hsl(var(--muted-foreground));margin:0}",
+    ".ts-mvp{background:linear-gradient(160deg,hsl(var(--team-primary,var(--primary))),hsl(var(--team-primary,var(--primary)) / .85));color:hsl(var(--primary-foreground))}",
+    ".ts-mvp .ts-h,.ts-mvp .ts-muted,.ts-mvp .ts-note{color:hsl(var(--primary-foreground) / .8)}.ts-mvp .ts-ic{color:hsl(var(--team-accent,var(--accent)));font-size:1.2rem}",
+    ".ts-mvp-c{margin-left:auto;font-size:.72rem;opacity:.8;text-align:right}.ts-mvp-row{display:flex;gap:.8rem;align-items:center}",
+    ".ts-mvp-ph{width:56px;height:56px;border-radius:999px;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:'Bebas Neue',sans-serif;font-size:1.6rem;background:hsl(var(--team-accent,var(--accent)));color:hsl(var(--accent-foreground));box-shadow:0 0 0 3px hsl(var(--primary-foreground) / .25)}",
+    ".ts-mvp-ph img{width:100%;height:100%;object-fit:cover}.ts-mvp-name{font-family:'Bebas Neue',sans-serif;font-size:1.7rem;line-height:1.05;letter-spacing:.02em}",
+    ".ts-mvp-note{margin:0;font-style:italic;font-size:.9rem;line-height:1.45}"
+
   ].join("");
   var styled = false, Comp = null;
   window.__wcnlTeamSeason = function (React, J) {

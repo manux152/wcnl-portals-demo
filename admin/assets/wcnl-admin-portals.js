@@ -117,8 +117,9 @@
         save.disabled = true; st.textContent = "Saving…"; st.className = "wa-status";
         var footer = { enabled: fEn.checked, image: ft.image, title: fTitle.value.trim(), motto: fMotto.value.trim(), vision: fVision.value.trim(), layout: fLayout.value };
         var payload = { team_id: t.id, footer: footer }; if (t.can_grant || t.allow_theme) payload.theme = th;
+        if (mvpState) payload.mvp = mvpState;
         call("save_team", payload).then(function (d) {
-          t.theme = d.theme; t.footer = d.footer; st.textContent = "Saved." + (t.allow_theme || !t.can_grant ? "" : " Colours are stored but only shown once the team is allowed custom colours."); st.className = "wa-status wa-ok";
+          t.theme = d.theme; t.footer = d.footer; t.mvp = d.mvp; st.textContent = "Saved." + (t.allow_theme || !t.can_grant ? "" : " Colours are stored but only shown once the team is allowed custom colours."); st.className = "wa-status wa-ok";
         }).catch(function (e) { st.textContent = e.message; st.className = "wa-status wa-err"; }).then(function () { save.disabled = false; });
       } });
       paint();
@@ -138,6 +139,23 @@
               el("button", { type: "button", class: "wa-btn wa-danger", text: "Remove", onclick: function () { ft.image = ""; drawImg(); } })]), msg, file])]),
           field("Heading", fTitle), field("Motto", fMotto), field("Vision / mission", fVision), field("Layout", fLayout)])
       ]));
+      // MVP picks (shown on the team portal next to top scorers and top assists)
+      var mvpState = null, mvpBox = el("div", { class: "wp-mvp" }, [el("p", { class: "wa-muted", text: "Loading squad…" })]);
+      body.appendChild(el("div", { class: "wp-col wp-mvpcol" }, [el("h3", { text: "MVP" }),
+        el("p", { class: "wa-muted", text: "Pick the team's most valuable player for the whole season and for each competition. It shows on the team portal beside Top scorers and Top assists. Leave a competition on “No MVP yet” to hide it." }), mvpBox]));
+      call("mvp_options&team_id=" + encodeURIComponent(t.id)).then(function (o) {
+        mvpState = {}; var cur = (o.mvp && !Array.isArray(o.mvp)) ? o.mvp : {};
+        mvpBox.innerHTML = "";
+        if (!(o.players || []).length) { mvpBox.appendChild(el("p", { class: "wa-muted", text: "This team has no players yet. Add players to the squad first." })); return; }
+        (o.competitions || []).forEach(function (c) {
+          var pick = cur[c.key] || {}; if (pick.player_id) mvpState[c.key] = { player_id: +pick.player_id, note: pick.note || "" };
+          var sel = el("select", null, [el("option", { value: "", text: "No MVP yet" })].concat(o.players.map(function (p) { return el("option", { value: p.id, text: p.name + (p.position ? " (" + p.position + ")" : ""), selected: +pick.player_id === p.id ? "" : null }); })));
+          var note = el("input", { type: "text", maxlength: "200", placeholder: "Why? (optional, shown on the portal)", value: pick.note || "" });
+          function upd() { if (sel.value) mvpState[c.key] = { player_id: +sel.value, note: note.value.trim() }; else delete mvpState[c.key]; note.disabled = !sel.value; }
+          sel.addEventListener("change", upd); note.addEventListener("input", upd); note.disabled = !sel.value;
+          mvpBox.appendChild(el("div", { class: "wp-mvprow" }, [el("strong", { text: c.name }), sel, note]));
+        });
+      }).catch(function (e) { mvpBox.innerHTML = ""; mvpBox.appendChild(el("p", { class: "wa-status wa-err", text: "Couldn't load the squad: " + e.message })); });
       body.appendChild(el("div", { class: "wa-actions" }, [save, st,
         el("a", { class: "wa-btn wa-ghost", href: portal(t), target: "_blank", rel: "noopener", text: "View team portal" })]));
     }
@@ -152,6 +170,7 @@
     ".wp-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.wp-name{display:grid;flex:1;min-width:160px}.wp-name a{font-size:12px;color:#2563eb;word-break:break-all}",
     ".wp-logo{width:40px;height:40px;object-fit:contain;border-radius:8px;background:#f1f5f9}.wp-ph{display:flex;align-items:center;justify-content:center;font-weight:700;color:#64748b}",
     ".wp-badge{font-size:12px;padding:3px 10px;border-radius:999px;background:#f1f5f9;color:#475569}.wp-badge.on{background:#dcfce7;color:#166534}",
+    ".wp-mvpcol{margin-top:18px;padding-top:14px;border-top:1px solid hsl(var(--border,214 32% 91%))}.wp-mvp{display:grid;gap:10px}.wp-mvprow{display:grid;grid-template-columns:minmax(160px,1fr) minmax(180px,1.2fr) minmax(200px,2fr);gap:10px;align-items:center}.wp-mvprow select,.wp-mvprow input{width:100%}@media(max-width:760px){.wp-mvprow{grid-template-columns:1fr}}",
     ".wp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}.wp-col{display:grid;gap:12px;align-content:start}",
     ".wp-colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.wp-color{display:flex;align-items:center;gap:8px;font-size:13px}.wp-color input{width:36px;height:30px;border:0;padding:0;background:none;cursor:pointer}",
     ".wp-prev{border:1px solid hsl(var(--border,214 32% 91%));border-radius:10px;overflow:hidden;font-size:13px}.wp-pnav{display:flex;justify-content:space-between;padding:10px 12px}",

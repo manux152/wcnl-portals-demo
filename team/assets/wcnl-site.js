@@ -192,6 +192,22 @@
   };
   W.extrasReady.then(function (d) { if (d && d.zones) { zoneCfg = d.zones; try { localStorage.setItem("wcnl:zones", JSON.stringify(d.zones)); } catch (e) {} } });
 
+  // ---------- any broken logo / avatar image: show initials instead of the browser's broken-image + alt text ----------
+  document.addEventListener("error", function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== "IMG" || img.getAttribute("data-wcnl-fallback")) return;
+    var box = img.parentNode, r = img.getBoundingClientRect();
+    var small = (r.width && r.width <= 120) || /rounded-full|avatar|logo/i.test((box && box.className && String(box.className)) || "") || /logo|avatar|badge/i.test(img.className || "");
+    if (!small || !box) return;
+    img.setAttribute("data-wcnl-fallback", "1");
+    var label = (img.getAttribute("alt") || "").trim();
+    var txt = label ? label.replace(/\b(logo|fc|f\.c\.)\b/gi, " ").split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase() : "";
+    var span = document.createElement("span");
+    span.className = "wcnl-img-fallback"; span.textContent = txt; span.setAttribute("aria-label", label || "");
+    span.style.cssText = "display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:700;font-size:" + Math.max(10, Math.round((r.height || 40) * 0.38)) + "px;line-height:1;letter-spacing:.02em;color:inherit";
+    img.style.display = "none"; img.insertAdjacentElement("afterend", span);
+  }, true);
+
   // ---------- team logo with fallback ----------
   function initials(n) { return String(n || "?").split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase(); }
   window.__wcnlLogo = function (J, teamName, logo, size) {

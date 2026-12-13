@@ -225,6 +225,17 @@
     return { goals: goals, cards: cards };
   }
   function ordinal(n) { var s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+  // demo assists: a teammate (not the scorer, not the keeper) set up most goals
+  function demoAssist(g, f, tid) {
+    if ((g.minute + f.id) % 5 === 0) return null;
+    var sq = players.filter(function (p) { return p.team_id === tid && p.position !== "Goalkeeper" && p.id !== g.playerId; });
+    return sq.length ? sq[(g.minute * 3 + f.id) % sq.length] : null;
+  }
+  function demoMvp(tid, key, goalsMap) {
+    var pick = (ptGet(tid).mvp || {})[key]; if (!pick || !pick.player_id) return null;
+    var p = players.filter(function (x) { return x.id === +pick.player_id && x.team_id === tid; })[0]; if (!p) return null;
+    return { id: p.id, name: p.name, position: p.position, number: p.jersey_number, photo: p.photo || null, goals: (goalsMap[p.id] || {}).goals || 0, note: pick.note || "" };
+  }
   function teamSeason(tid) {
     var team = teams.filter(function (t) { return t.id === tid; })[0]; if (!team) return { success: false, message: "Team not found" };
     var today = iso(0), done = function (f) { return f.status === "completed" && f.homeScore != null; };
@@ -236,7 +247,7 @@
     Object.keys(groups).forEach(function (name) {
       var fx = groups[name], mine = fx.filter(function (f) { return f.home_team_id === tid || f.away_team_id === tid; });
       if (!mine.length) return;
-      var league = name !== CUP, rows = {};
+      var league = DIVS.some(function (dv) { return dv.name === name; }), rows = {};
       if (league) teams.forEach(function (t) { if (t.division === name) rows[t.id] = blank(t); });
       fx.forEach(function (f) {
         [[f.homeTeam, f.homeScore, f.awayScore], [f.awayTeam, f.awayScore, f.homeScore]].forEach(function (x) {
@@ -251,9 +262,10 @@
       var me = tb.filter(function (r) { return r.id === tid; })[0];
       var played = mine.filter(done).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
       var up = mine.filter(function (f) { return !done(f) && f.date >= today; }).sort(function (a, b) { return a.date > b.date ? 1 : -1; });
-      var sc = {}, cards = { yellow: 0, red: 0 }, cs = 0, big = null;
+      var sc = {}, as = {}, cards = { yellow: 0, red: 0 }, cs = 0, big = null;
       played.forEach(function (f) {
-        var ev = mockEvents(f); ev.goals.forEach(function (g) { if (g.teamId === tid) { sc[g.playerId] = sc[g.playerId] || { id: g.playerId, name: g.player, goals: 0 }; sc[g.playerId].goals++; } });
+        var ev = mockEvents(f); ev.goals.forEach(function (g) { if (g.teamId === tid) { sc[g.playerId] = sc[g.playerId] || { id: g.playerId, name: g.player, goals: 0 }; sc[g.playerId].goals++;
+          var ap = demoAssist(g, f, tid); if (ap) { as[ap.id] = as[ap.id] || { id: ap.id, name: ap.name, assists: 0 }; as[ap.id].assists++; } } });
         ev.cards.forEach(function (c) { if (c.teamId === tid) cards[c.card]++; });
         var b = brief(f), p2 = b.score.split("–").map(Number); if (!p2[1]) cs++; if (p2[0] > p2[1] && (!big || p2[0] - p2[1] > big.margin)) { big = b; big.margin = p2[0] - p2[1]; }
         ofx.push(f);
@@ -264,17 +276,22 @@
         table: league ? tb.map(function (r) { return { pos: r.pos, id: r.id, name: r.name, played: r.played, wins: r.wins, draws: r.draws, losses: r.losses, gd: r.gd, points: r.points, isTeam: r.id === tid }; }) : [],
         form: played.slice(0, 5).map(function (f) { return brief(f).result; }), cleanSheets: cs, biggestWin: big,
         topScorers: Object.keys(sc).map(function (k) { return sc[k]; }).sort(function (a, b) { return b.goals - a.goals; }).slice(0, 5), cards: cards,
+        topAssists: { source: "matches", list: Object.keys(as).map(function (k) { return as[k]; }).sort(function (a, b) { return b.assists - a.assists || a.name.localeCompare(b.name); }).slice(0, 5) },
+        mvp: demoMvp(tid, name, sc),
         next: brief(up[0]), last: lb, matches: mine.length });
     });
     comps.sort(function (a, b) { return a.type !== b.type ? (a.type === "league" ? -1 : 1) : b.matches - a.matches; });
     comps.forEach(function (c, i) { c.primary = i === 0; });
-    var all = {}; ofx.sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (f) {
+    var all = {}, alla = {}; ofx.sort(function (a, b) { return a.date < b.date ? 1 : -1; }).forEach(function (f) {
       var b = brief(f), p2 = b.score.split("–").map(Number); overall.played++; overall.gf += p2[0]; overall.ga += p2[1];
       if (b.result === "W") { overall.wins++; overall.points += 3; } else if (b.result === "D") { overall.draws++; overall.points++; } else overall.losses++;
-      mockEvents(f).goals.forEach(function (g) { if (g.teamId === tid) { all[g.playerId] = all[g.playerId] || { id: g.playerId, name: g.player, goals: 0 }; all[g.playerId].goals++; } });
+      mockEvents(f).goals.forEach(function (g) { if (g.teamId === tid) { all[g.playerId] = all[g.playerId] || { id: g.playerId, name: g.player, goals: 0 }; all[g.playerId].goals++;
+        var ap = demoAssist(g, f, tid); if (ap) { alla[ap.id] = alla[ap.id] || { id: ap.id, name: ap.name, assists: 0 }; alla[ap.id].assists++; } } });
     });
     overall.gd = overall.gf - overall.ga; overall.form = ofx.slice(0, 5).map(function (f) { return brief(f).result; });
     overall.topScorers = Object.keys(all).map(function (k) { return all[k]; }).sort(function (a, b) { return b.goals - a.goals; }).slice(0, 5);
+    overall.topAssists = { source: "matches", list: Object.keys(alla).map(function (k) { return alla[k]; }).sort(function (a, b) { return b.assists - a.assists || a.name.localeCompare(b.name); }).slice(0, 5) };
+    overall.mvp = demoMvp(tid, "all", all);
     return { success: true, data: { team: { id: tid, name: team.name }, overall: overall, competitions: comps } };
   }
   // ---- team portals (footer, colours, admin access) — demo state in localStorage
@@ -283,13 +300,15 @@
     var st = null; try { st = JSON.parse(localStorage.getItem(PT_KEY) || "null"); } catch (e) {}
     if (!st) { st = { teams: {} };
       st.teams[1] = { allow_theme: true, theme: { primary: "#c8102e", accent: "#ffffff", navBg: "#7a0a1c", navText: "#ffffff", footerBg: "#7a0a1c", footerText: "#ffffff", footerAccent: "#ffd166" },
-        footer: { enabled: true, image: LOGOS[0], title: "Rapudo Saints", motto: "Faith, grit and goals", vision: "To grow the best youth football programme in the west and give every player a pathway.", layout: "left" } };
+        footer: { enabled: true, image: LOGOS[0], title: "Rapudo Saints", motto: "Faith, grit and goals", vision: "To grow the best youth football programme in the west and give every player a pathway.", layout: "left" },
+        mvp: { all: { player_id: 12, note: "Ever-present in midfield and our top scorer. Voted by the coaching staff." }, "Premier Division": { player_id: 13, note: "Key goals in the league run." } } };
       st.teams[2] = { allow_theme: false, theme: {}, footer: { enabled: true, image: LOGOS[1], title: "Riverside United FC", motto: "United by the river", vision: "", layout: "center" } };
     }
     return st;
   }
-  function ptGet(tid) { var t = ptState().teams[tid] || {}; return { team_id: tid, allow_theme: !!t.allow_theme, theme: t.theme || {}, footer: t.footer || { enabled: false, image: "", title: "", motto: "", vision: "", layout: "left" } }; }
-  function ptSave(tid, f) { var st = ptState(), t = st.teams[tid] || (st.teams[tid] = {}); ["allow_theme", "theme", "footer"].forEach(function (k) { if (k in f) t[k] = f[k]; });
+  function ptGet(tid) { var t = ptState().teams[tid] || {}; return { team_id: tid, allow_theme: !!t.allow_theme, theme: t.theme || {}, footer: t.footer || { enabled: false, image: "", title: "", motto: "", vision: "", layout: "left" }, mvp: t.mvp || {} }; }
+  function ptSave(tid, f) { var st = ptState(), t = st.teams[tid] || (st.teams[tid] = {}); ["allow_theme", "theme", "footer", "mvp"].forEach(function (k) { if (k in f) t[k] = f[k]; });
+    if (t.mvp) Object.keys(t.mvp).forEach(function (k) { var pk = t.mvp[k]; if (!pk || !players.some(function (p) { return p.id === +pk.player_id && p.team_id === tid; })) delete t.mvp[k]; });
     try { localStorage.setItem(PT_KEY, JSON.stringify(st)); } catch (e) { return null; } return ptGet(tid); }
   function demoExtras() { var e = null; try { e = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (x) {} return e || {}; }
   function demoMedia() { return demoExtras().media || { fit: "contain", banners: "cover", hover_zoom: false }; }
@@ -301,7 +320,7 @@
     var p = ptGet(t.id); return { success: true, data: { team_id: t.id, name: t.name, theme: p.allow_theme ? p.theme : {}, footer: p.footer, media: demoMedia() } };
   }
   function demoUser() { try { return JSON.parse(localStorage.getItem("admin_user") || "null") || {}; } catch (e) { return {}; } }
-  function portalAdmin(act, init) {
+  function portalAdmin(act, init, q) {
     var b = bodyOf(init), me = demoUser(), isAdmin = me.role === "admin" || !me.role, own = +(me.team_id || 0);
     if (!isAdmin && act === "save_team") {
       if (+b.team_id !== own) return { success: false, message: "You can only edit your own team", _status: 403 };
@@ -309,6 +328,13 @@
       if (b.theme && !ptGet(own).allow_theme) return { success: false, message: "Your league admin has not turned on colour changes for this team yet.", _status: 403 };
     }
     if (act === "upload") return { success: true, id: 0, url: b.image };
+    if (/^mvp_options/.test(act)) {
+      var mt = +((q && q.get("team_id")) || 0);
+      if (!isAdmin && mt !== own) return { success: false, message: "You can only edit your own team", _status: 403 };
+      var ts = teamSeason(mt);
+      return { success: true, data: { players: players.filter(function (p) { return p.team_id === mt; }).map(function (p) { return { id: p.id, name: p.name, position: p.position }; }),
+        competitions: [{ key: "all", name: "Whole season (all competitions)" }].concat(ts.success ? ts.data.competitions.map(function (c) { return { key: c.key, name: c.name }; }) : []), mvp: ptGet(mt).mvp } };
+    }
     if (act === "save_team") { var sv = ptSave(+b.team_id, b); return sv ? { success: true, data: sv, message: "Saved" } : { success: false, message: "Demo storage is full. Try a smaller image." }; }
     return { success: true, data: teams.filter(function (t) { return isAdmin || t.id === own; }).map(function (t) { var p = ptGet(t.id); return { id: t.id, name: t.name, logo: t.logo, slug: t.slug, team_id: t.id, can_grant: isAdmin, allow_theme: p.allow_theme, theme: p.theme, footer: p.footer }; }) };
   }
@@ -404,7 +430,7 @@
           headToHead: fixtures.filter(function (f) { return f.id !== mf.id && f.status === "completed" && pair.indexOf(f.home_team_id) >= 0 && pair.indexOf(f.away_team_id) >= 0; })
             .map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
       case "team_portal.php": return teamPortalPublic(q);
-      case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init);
+      case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);
       case "settings.php":
         var sv = null; try { sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (e) {}

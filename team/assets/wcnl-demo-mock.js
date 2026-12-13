@@ -169,6 +169,47 @@
     PHOTO_OV[pl.id] = pl.photo; try { localStorage.setItem("wcnl:demoPhotos", JSON.stringify(PHOTO_OV)); } catch (e) { return { success: false, message: "This browser's storage is full; try a smaller image." }; }
     return { success: true, data: { player_id: pl.id, photo: pl.photo } };
   }
+
+  // ---- Photo Albums (demo: albums are kept in this browser)
+  var AL_KEY = "wcnl:demoAlbums", ALB = null;
+  function albStore() {
+    if (ALB) return ALB;
+    try { ALB = JSON.parse(localStorage.getItem(AL_KEY) || "null"); } catch (e) { ALB = null; }
+    if (!ALB) {
+      var t = teams.filter(function (x) { return x.name === "Kisumu Stars"; })[0] || teams[0];
+      ALB = { next: 2, list: [{ id: 1, title: "Official Squad Album", team_id: t.id, competition_id: 11, competition_type: "League", season: "2026",
+        theme: { primary: "#0a1f44", accent: "#c9a227", style: "classic", subtitle: "Pride of the Lakeside", showIds: true }, photos: {},
+        pages: [{ type: "cover", title: "" }, { type: "squad", title: "The Squad", per: 6, players: [] }, { type: "photos", title: "Match Day", layout: "three", items: [] }, { type: "back", title: "", text: "" }],
+        status: "draft", updated_at: new Date().toISOString(), updated_by: "demo" }] };
+    }
+    return ALB;
+  }
+  function albSave() { try { localStorage.setItem(AL_KEY, JSON.stringify(ALB)); return true; } catch (e) { return false; } }
+  function albUid(pid) { var h = 2166136261 ^ pid; for (var i = 0; i < 5; i++) { h = Math.imul(h ^ (h >>> 13), 2654435761) >>> 0; } return String(10000000 + (h % 89999999)); }
+  function photoAlbums(act, init, q) {
+    var st = albStore(), b = bodyOf(init);
+    if (act === "meta") return { success: true, data: { org: { name: "Western Conference", short: "WC", logo: DEMO_LOGO },
+      teams: teams.map(function (t) { return { id: t.id, name: t.name, logo: t.logo_url || "" }; }).sort(function (a, c) { return a.name.localeCompare(c.name); }),
+      competitions: admComps().map(function (c) { return { id: c.id, name: c.name, type: c.type, season: c.season || "" }; }), ownTeam: null } };
+    if (act === "players") { var tid = +(q.get("team_id") || 0), seen = {};
+      return { success: true, data: players.filter(function (p) { return p.team_id === tid; }).map(function (p) { var u = albUid(p.id); while (seen[u]) u = String(+u + 7); seen[u] = 1;
+        return { id: p.id, name: p.name, position: p.position, photo: p.photo || "", shirt: String(p.jersey_number || ""), uid: u }; }) }; }
+    if (act === "list") { var t2 = +(q.get("team_id") || 0);
+      return { success: true, data: st.list.filter(function (a) { return !t2 || a.team_id === t2; }).map(function (a) { var tm = teams.filter(function (x) { return x.id === a.team_id; })[0] || {};
+        return { id: a.id, title: a.title, team_id: a.team_id, team_name: tm.name || "", competition_id: a.competition_id, competition_type: a.competition_type, season: a.season, theme: a.theme, status: a.status, updated_at: a.updated_at, page_count: a.pages.length }; }) }; }
+    if (act === "get") { var g = st.list.filter(function (a) { return a.id === +q.get("id"); })[0]; return g ? { success: true, data: JSON.parse(JSON.stringify(g)) } : { success: false, message: "Album not found" }; }
+    if (act === "upload") { if (!/^data:image\/(jpeg|png|webp|gif);base64,/.test(b.image || "")) return { success: false, message: "Only JPG, PNG, WebP or GIF images can be uploaded" }; return { success: true, data: { url: b.image } }; }
+    if (act === "set_profile") { var pl = players.filter(function (p) { return p.id === +b.player_id; })[0]; if (!pl) return { success: false, message: "Player not found" };
+      pl.photo = pl.image = b.url || b.image || ""; PHOTO_OV[pl.id] = pl.photo; try { localStorage.setItem("wcnl:demoPhotos", JSON.stringify(PHOTO_OV)); } catch (e) {} return { success: true, data: { player_id: pl.id, photo: pl.photo } }; }
+    if (act === "save") { if (!String(b.title || "").trim()) return { success: false, message: "Give the album a title" };
+      var a = { id: +b.id || st.next++, title: b.title, team_id: +b.team_id, competition_id: b.competition_id || null, competition_type: b.competition_type || "", season: b.season || "",
+        theme: b.theme || {}, photos: b.photos || {}, pages: b.pages || [], status: b.status === "final" ? "final" : "draft", updated_at: new Date().toISOString(), updated_by: "demo" };
+      var ix = st.list.findIndex(function (x) { return x.id === a.id; }); if (ix >= 0) st.list[ix] = a; else st.list.unshift(a);
+      if (!albSave()) return { success: true, data: a, message: "Saved for this visit (this browser's storage is full, so big pictures won't survive a reload)" };
+      return { success: true, data: a }; }
+    if (act === "delete") { st.list = st.list.filter(function (x) { return x.id !== +b.id; }); albSave(); return { success: true, data: { id: +b.id } }; }
+    return { success: false, message: "Unknown action" };
+  }
   var news = [{ id: 1, title: "Matchday preview: title race heats up", slug: "matchday-preview", excerpt: "Sample news article for the demo.", content: "<p>Sample news article for the demo.</p>",
     image: "", featured_image: "", category: "News", published_at: iso(-1), date: iso(-1), created_at: iso(-1), author: "WCNL Media", status: "published" }];
 
@@ -694,7 +735,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -879,6 +920,7 @@
       case "team_logos.php": return { success: true, data: teams.map(function (t) { return { id: t.id, name: t.name, slug: t.slug, logo: t.logo || "" }; }) };
       case "season_leaders.php": return seasonLeaders();
       case "player_photos.php": return playerPhotos(q.get("action") || "list", init, q);
+      case "photo_albums.php": return photoAlbums(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);

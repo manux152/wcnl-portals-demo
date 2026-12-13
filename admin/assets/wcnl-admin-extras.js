@@ -166,6 +166,59 @@
       el("label", { class: "wa-switch" }, [mZoom, el("span", { text: "Zoom images when the mouse hovers over a card" })])
     ]));
 
+    // league table zones (promotion / relegation colours)
+    var zcfg = (d.zones && d.zones.divisions && !Array.isArray(d.zones.divisions)) ? d.zones.divisions : {};
+    var zstate = {}; // name -> {custom, level, zones}
+    var zbox = el("div", { class: "wa-zones" }, [el("p", { class: "wa-muted", text: "Loading divisions…" })]);
+    root.appendChild(el("section", { class: "wa-card" }, [
+      el("h2", { text: "League table zones" }),
+      el("p", { class: "wa-muted", text: "Coloured bars on the standings for title, promotion, play-off and relegation places. Level 1 is the top league. Leave a division on Automatic to use the standard pattern: top league top 4 blue and bottom 3 red; lower leagues promotion green, play-offs amber and relegation red; the lowest league has no relegation." }),
+      zbox
+    ]));
+    fetch("/api/divisions.php?action=list", { headers: { Accept: "application/json", Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json(); }).then(function (j) { return (Array.isArray(j.data) ? j.data : []).map(function (x) { return x.name; }).filter(Boolean); })
+      .catch(function () { return []; }).then(function (names) {
+        Object.keys(zcfg).forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+        var auto = window.WCNL && WCNL.zoneDefaults ? WCNL.zoneDefaults(names) : {};
+        names.forEach(function (n) { var c = zcfg[n]; zstate[n] = c ? { custom: true, level: c.level || 1, zones: (c.zones || []).map(function (z) { return Object.assign({}, z); }) } : { custom: false, level: (auto[n] || {}).level || 1, zones: ((auto[n] || {}).zones || []).map(function (z) { return Object.assign({}, z); }) }; });
+        drawZones(names);
+      });
+    function drawZones(names) {
+      zbox.innerHTML = "";
+      if (!names.length) { zbox.appendChild(el("p", { class: "wa-muted", text: "No divisions found. Add divisions under Divisions & Teams first." })); return; }
+      names.forEach(function (n) {
+        var st = zstate[n], body = el("div", { class: "wa-zrows" });
+        function rows() {
+          body.innerHTML = "";
+          if (!st.custom) {
+            var zs = window.WCNL && WCNL.zoneAuto ? WCNL.zoneAuto(n, st.level) : st.zones;
+            body.appendChild(el("div", { class: "wa-zchips" }, zs.map(function (z) { return el("span", { class: "wa-zchip" }, [el("i", { style: "background:" + z.color }), z.label + " · " + (z.from === "bottom" ? "bottom " : "top ") + z.count + (z.after ? " after " + z.after : "")]); })));
+            return;
+          }
+          st.zones.forEach(function (z, i) {
+            var lab = el("input", { type: "text", maxlength: "40", value: z.label, placeholder: "Label", oninput: function () { z.label = lab.value; } });
+            var col = el("input", { type: "color", value: z.color || "#2563eb", oninput: function () { z.color = col.value; } });
+            var from = el("select", { onchange: function () { z.from = from.value; } }, [el("option", { value: "top", text: "From the top", selected: z.from !== "bottom" ? "" : null }), el("option", { value: "bottom", text: "From the bottom", selected: z.from === "bottom" ? "" : null })]);
+            var cnt = el("input", { type: "number", min: "0", max: "30", value: String(z.count || 0), title: "Number of places", oninput: function () { z.count = +cnt.value; } });
+            var aft = el("input", { type: "number", min: "0", max: "30", value: z.after != null ? String(z.after) : "", placeholder: "skip", title: "Start after this many places (optional, e.g. play-offs after 2 promotion places)", oninput: function () { z.after = aft.value === "" ? null : +aft.value; } });
+            body.appendChild(el("div", { class: "wa-zrow" }, [col, lab, from, el("label", { class: "wa-zn" }, ["Places", cnt]), el("label", { class: "wa-zn" }, ["After", aft]),
+              el("button", { type: "button", class: "wa-btn wa-danger", text: "Remove", onclick: function () { st.zones.splice(i, 1); rows(); } })]));
+          });
+          body.appendChild(el("button", { type: "button", class: "wa-btn", text: "+ Add zone", onclick: function () { st.zones.push({ label: "Promotion", color: "#16a34a", from: "top", count: 2 }); rows(); } }));
+        }
+        var lvl = el("input", { type: "number", min: "1", max: "10", value: String(st.level), oninput: function () { st.level = +lvl.value || 1; rows(); } });
+        var cus = el("input", { type: "checkbox", checked: st.custom, onchange: function () {
+          st.custom = cus.checked;
+          if (st.custom && !st.zones.length && window.WCNL && WCNL.zoneAuto) st.zones = WCNL.zoneAuto(n, st.level).map(function (z) { return Object.assign({}, z); });
+          if (st.custom && window.WCNL && WCNL.zoneAuto && !zcfg[n]) st.zones = WCNL.zoneAuto(n, st.level).map(function (z) { return Object.assign({}, z); });
+          rows(); } });
+        zbox.appendChild(el("div", { class: "wa-zdiv" }, [
+          el("div", { class: "wa-zhead" }, [el("strong", { text: n }), el("label", { class: "wa-zn" }, ["Level", lvl]), el("label", { class: "wa-switch" }, [cus, el("span", { text: "Customise zones" })])]),
+          body]));
+        rows();
+      });
+    }
+
     var status = el("span", { class: "wa-status", role: "status" });
     var save = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save changes", onclick: function () {
       var body = {
@@ -177,7 +230,11 @@
         match: { half_minutes: +mHalf.value, halves: +mHalves.value, break_minutes: +mBreak.value, countdown_minutes: +mCount.value,
           utc_offset: +mUtc.value, show_predictions: mPred.checked },
         footer: { enabled: fEn.checked, image: fImg, title: fTitle.value.trim(), motto: fMotto.value.trim(), vision: fVision.value.trim(), layout: fLayout.value },
-        media: { fit: mFit.value, banners: mBan.value, hover_zoom: mZoom.checked }
+        media: { fit: mFit.value, banners: mBan.value, hover_zoom: mZoom.checked },
+        zones: { divisions: (function () { var o = {}; Object.keys(zstate).forEach(function (n) { var st = zstate[n];
+          if (st.custom) o[n] = { level: st.level, zones: st.zones.filter(function (z) { return (z.label || "").trim() && (+z.count || 0) > 0; }) };
+          else if (st.level !== ((window.WCNL && WCNL.zoneDefaults ? WCNL.zoneDefaults([n])[n] : {}).level || 1)) o[n] = { level: st.level, zones: window.WCNL && WCNL.zoneAuto ? WCNL.zoneAuto(n, st.level) : [] };
+        }); return o; })() }
       };
       var dropped = faqs.length - body.assistant.faqs.length;
       save.disabled = true; status.textContent = "Saving…"; status.className = "wa-status";
@@ -185,6 +242,7 @@
         status.textContent = "Saved." + (dropped ? " " + dropped + " empty FAQ" + (dropped > 1 ? "s were" : " was") + " skipped." : "");
         status.className = "wa-status wa-ok";
         try { localStorage.setItem("wcnl:brand", JSON.stringify(res.branding || body.branding)); } catch (e) {}
+        if (window.WCNL && WCNL.setZoneConfig) WCNL.setZoneConfig(res.zones || body.zones);
         faqs = (res.assistant && res.assistant.faqs || body.assistant.faqs).map(function (f) { return { question: f.question, answer: f.answer, keywords: f.keywords || "" }; });
         drawFaqs();
       }).catch(function (e) { status.textContent = e.message; status.className = "wa-status wa-err"; })
@@ -212,6 +270,9 @@
     ".wa-actions{display:flex;align-items:center;gap:12px;position:sticky;bottom:0;padding:12px 0;background:hsl(var(--background,0 0% 100%))}",
     ".wa-imgrow{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.wa-imgbox{width:180px;height:110px;border:1px dashed hsl(var(--border,214 32% 91%));border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f8fafc}.wa-imgbox img{max-width:100%;max-height:100%;object-fit:contain}",
     ".wa-page select{width:100%;padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px}",
+    ".wa-zones{display:grid;gap:12px}.wa-zdiv{border:1px solid hsl(var(--border,214 32% 91%));border-radius:10px;padding:12px;display:grid;gap:10px}.wa-zhead{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.wa-zhead strong{flex:1;min-width:160px}",
+    ".wa-zrows{display:grid;gap:8px}.wa-zrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.wa-zrow input[type=text]{flex:1;min-width:140px;width:auto}.wa-zrow select{width:auto}.wa-zrow input[type=color]{width:36px;height:32px;border:0;padding:0;background:none}",
+    ".wa-zn{display:inline-flex;align-items:center;gap:6px;font-size:13px}.wa-page .wa-zn input[type=number]{width:70px}.wa-zchips{display:flex;gap:8px;flex-wrap:wrap}.wa-zchip{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border-radius:999px;background:#f1f5f9}.wa-zchip i{width:10px;height:10px;border-radius:3px;display:inline-block}",
     ".wa-status{font-size:14px}.wa-ok{color:#16a34a}.wa-err{color:#dc2626}.wa-error{border-color:#fecaca}"
   ].join("");
 

@@ -1,16 +1,27 @@
 /* WCNL DEMO ONLY: fakes the PHP API with sample data so the static GitHub Pages preview can be browsed.
    Not part of the production build. Every name, score and date below is made up. */
 (function () {
-  var TEAMS = ["Rapudo Saints", "Riverside United FC", "Kisumu Stars", "Lakeside Rangers", "Westend Warriors", "Highland Eagles"];
-  var DIV = "Premier Division";
+  // A promotion / relegation pyramid: a 20-team top league and three 14-team divisions; no team plays in two divisions.
+  var DIVS = [{ id: 1, name: "Premier Division", level: 1, size: 20 }, { id: 2, name: "Division One", level: 2, size: 14 },
+              { id: 3, name: "Division Two", level: 3, size: 14 }, { id: 4, name: "Division Three", level: 4, size: 14 }];
+  var DIV = DIVS[0].name;
+  var PLACES = ["Kakamega", "Busia", "Bungoma", "Vihiga", "Siaya", "Homa Bay", "Migori", "Kisii", "Nyamira", "Kericho", "Bomet", "Nandi Hills", "Eldoret", "Kitale",
+    "Webuye", "Mumias", "Butere", "Malaba", "Luanda", "Ahero", "Maseno", "Ugunja", "Yala", "Sega", "Usenge", "Mbita", "Oyugis", "Rongo", "Awendo", "Kendu Bay",
+    "Keroka", "Ogembo", "Litein", "Sotik", "Kapsabet", "Iten", "Turbo", "Chwele", "Kimilili", "Lugari", "Malava", "Shinyalu", "Khwisero", "Matungu", "Butula",
+    "Funyula", "Port Victoria", "Bondo", "Rarieda", "Muhoroni", "Kombewa", "Nyakach", "Kadibo", "Seme", "Ndhiwa", "Sori"];
+  var SUFFIX = ["United", "FC", "Stars", "City", "Athletic", "Sharks", "Leopards", "Wanderers", "Tigers", "Rovers", "Heroes", "Bullets", "Sporting", "Eagles"];
+  var TEAMS = ["Rapudo Saints", "Riverside United FC", "Kisumu Stars", "Lakeside Rangers", "Westend Warriors", "Highland Eagles"]
+    .concat(PLACES.map(function (pl, i) { return pl + " " + SUFFIX[i % SUFFIX.length]; }));
   function iso(n) { var d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10); }
   function svgLogo(c1, c2, t) { return "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 2 58 12v20c0 16-11 26-26 30C17 58 6 48 6 32V12z" fill="' + c1 + '"/><text x="32" y="40" font-family="Arial" font-weight="700" font-size="20" text-anchor="middle" fill="' + c2 + '">' + t + '</text></svg>'); }
   var LOGOS = [svgLogo("#c8102e", "#fff", "RS"), svgLogo("#0b3d91", "#FFDF00", "RU"), "", svgLogo("#006b3f", "#fff", "LR"), "", svgLogo("#5b2c83", "#fff", "HE")];
+  function divOf(i) { var acc = 0; for (var k = 0; k < DIVS.length; k++) { acc += DIVS[k].size; if (i < acc) return DIVS[k]; } return DIVS[DIVS.length - 1]; }
   var teams = TEAMS.map(function (n, i) {
-    return { id: i + 1, name: n, shortName: n.slice(0, 3), logo: LOGOS[i], logo_url: LOGOS[i], primaryColor: "#4169E1", division: DIV, division_name: DIV,
-      homeVenue: "Moi Stadium", home_venue_name: "Moi Stadium", founded: 1990 + i * 3, founded_year: 1990 + i * 3, manager: "Coach " + (i + 1), manager_name: "Coach " + (i + 1),
-      playerCount: 18, player_count: 18, wins: 6 - i, draws: i % 3, losses: i, points: (6 - i) * 3 + (i % 3), status: "active", is_active: 1,
-      description: n + " is a proud member of the WCNL.", slug: n.toLowerCase().replace(/\s+/g, "-").replace(/[^\w-]/g, "") };
+    var dv = divOf(i);
+    return { id: i + 1, name: n, shortName: n.slice(0, 3), logo: LOGOS[i] || "", logo_url: LOGOS[i] || "", primaryColor: "#4169E1", division: dv.name, division_name: dv.name, division_id: dv.id,
+      homeVenue: n.split(" ")[0] + " Stadium", home_venue_name: n.split(" ")[0] + " Stadium", founded: 1960 + (i * 7) % 60, founded_year: 1960 + (i * 7) % 60, manager: "Coach " + (i + 1), manager_name: "Coach " + (i + 1),
+      playerCount: 18, player_count: 18, wins: 0, draws: 0, losses: 0, points: 0, status: "active", is_active: 1,
+      description: n + " is a proud member of the Western Conference.", slug: n.toLowerCase().replace(/\s+/g, "-").replace(/[^\w-]/g, "") };
   });
   function fx(id, h, a, day, st, hs, as) {
     var H = teams[h], A = teams[a];
@@ -19,12 +30,28 @@
       date: iso(day), fixture_date: iso(day), time: "15:00", fixture_time: "15:00:00", venue: "Moi Stadium", venue_name: "Moi Stadium",
       division: DIV, division_name: DIV, referee: "J. Otieno", status: st, homeScore: hs, awayScore: as, home_score: hs, away_score: as };
   }
-  var fixtures = [
-    fx(101, 0, 1, 3, "scheduled", null, null), fx(102, 2, 3, 3, "scheduled", null, null), fx(103, 4, 5, 4, "scheduled", null, null),
-    fx(104, 1, 2, 10, "scheduled", null, null), fx(105, 3, 0, 10, "scheduled", null, null), fx(106, 5, 4, 11, "scheduled", null, null),
-    fx(91, 1, 0, -4, "completed", 1, 2), fx(92, 3, 2, -4, "completed", 2, 2), fx(93, 5, 4, -5, "completed", 0, 1),
-    fx(81, 0, 2, -11, "completed", 3, 0), fx(82, 4, 1, -11, "completed", 1, 3), fx(83, 3, 5, -12, "completed", 2, 1)
-  ];
+  // seeded random numbers so the demo looks the same on every visit
+  var seed = 20261213; function rnd() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  function goals(l) { var L = Math.exp(-l), k = 0, p = 1; do { k++; p *= rnd(); } while (p > L); return k - 1; }
+  var fixtures = [], fid = 1000, start = 0;
+  DIVS.forEach(function (dv) {
+    var ids = []; for (var i = 0; i < dv.size; i++) ids.push(start + i);
+    var played = dv.level === 1 ? 10 : 9, rounds = [];
+    var arr = ids.slice(), n = arr.length;
+    for (var r = 0; r < n - 1; r++) { var pairs = []; for (var k = 0; k < n / 2; k++) { var h = arr[k], a2 = arr[n - 1 - k]; pairs.push(r % 2 ? [a2, h] : [h, a2]); } rounds.push(pairs); arr.splice(1, 0, arr.pop()); }
+    rounds.slice(0, played + 2).forEach(function (pairs, r) {
+      pairs.forEach(function (pr, k) {
+        var day = r < played ? -7 * (played - r) + 3 : 3 + 7 * (r - played) + (k % 2), f;
+        if (r < played) {
+          var sh = 1 - (pr[0] - start) / dv.size, sa = 1 - (pr[1] - start) / dv.size; // earlier-listed teams are stronger
+          f = fx(fid++, pr[0], pr[1], day, "completed", goals(0.7 + 1.3 * sh + 0.25), goals(0.6 + 1.3 * sa));
+        } else f = fx(fid++, pr[0], pr[1], day, "scheduled", null, null);
+        f.division = f.division_name = dv.name; f.division_id = dv.id; f.competition_id = 10 + dv.id; f.venue = f.venue_name = teams[pr[0]].homeVenue;
+        fixtures.push(f);
+      });
+    });
+    start += dv.size;
+  });
   var CUP = "Western Cup 2026";
   [fx(201, 0, 3, -7, "completed", 2, 1), fx(202, 1, 4, -7, "completed", 0, 1), fx(203, 2, 5, -8, "completed", 1, 1), fx(204, 0, 4, 6, "scheduled", null, null)]
     .forEach(function (f) { f.division = f.division_name = CUP; f.competition_id = 2; fixtures.push(f); });
@@ -36,17 +63,24 @@
     f.date = f.fixture_date = ds; f.time = ts; f.fixture_time = ts + ":00"; return f;
   }
   fixtures.unshift(today(111, 5, 0, 20), today(112, 1, 3, -31), today(113, 2, 4, -52));
-  var D2 = ["Zawadi Youth", "Amani FC", "Bondo Lions"].map(function (n, i) { return { id: 20 + i, name: n, logo: "", division: "Division 1", group: null, played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0, points: 0, position: i + 1 }; });
-  var standings = teams.map(function (t, i) {
-    var p = t.wins + t.draws + t.losses;
-    return { id: t.id, team_id: t.id, name: t.name, team_name: t.name, logo: "", division: DIV, group: null, played: p, matches_played: p, games_played: p,
-      wins: t.wins, draws: t.draws, losses: t.losses, goalsFor: 20 - i * 2, goalsAgainst: 6 + i * 2, goals_for: 20 - i * 2, goals_against: 6 + i * 2,
-      goalDifference: 14 - i * 4, goal_difference: 14 - i * 4, points: t.points, position: i + 1, form: "WWDLW", logo: t.logo };
+  var tbl = {}; teams.forEach(function (t) { tbl[t.id] = { id: t.id, team_id: t.id, name: t.name, team_name: t.name, logo: t.logo, division: t.division, division_name: t.division, group: null,
+    played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, points: 0, res: [] }; });
+  fixtures.filter(function (f) { return f.status === "completed" && f.division !== CUP; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (f) {
+    [[f.home_team_id, f.homeScore, f.awayScore], [f.away_team_id, f.awayScore, f.homeScore]].forEach(function (x) {
+      var r = tbl[x[0]]; r.played++; r.goalsFor += x[1]; r.goalsAgainst += x[2];
+      if (x[1] > x[2]) { r.wins++; r.points += 3; r.res.push("W"); } else if (x[1] === x[2]) { r.draws++; r.points++; r.res.push("D"); } else { r.losses++; r.res.push("L"); }
+    });
   });
-  standings = standings.reverse().concat(D2); // deliberately out of order: the site ranks them
+  var standings = Object.keys(tbl).map(function (k) { var r = tbl[k], t = teams[r.id - 1];
+    t.wins = r.wins; t.draws = r.draws; t.losses = r.losses; t.points = r.points;
+    r.matches_played = r.games_played = r.played; r.goals_for = r.goalsFor; r.goals_against = r.goalsAgainst; r.goalDifference = r.goal_difference = r.goalsFor - r.goalsAgainst;
+    r.form = r.res.slice(-5).reverse().join(""); delete r.res; r.position = 0; return r; });
+  standings.reverse(); // deliberately out of order: the site ranks them
   var players = [];
   teams.forEach(function (t) {
-    var NAMES = [["Brian Otieno", "Kevin Mwangi", "Dennis Kiptoo", "Collins Wanjala"], ["Victor Ochieng", "Samuel Njoroge", "Eric Mutua", "Felix Owino"], ["George Kamau", "Allan Wekesa", "Moses Kibet", "Tony Onyango"],
+    var FN = ["Brian", "Kevin", "Victor", "Samuel", "George", "Allan", "Patrick", "Ian", "Daniel", "Stephen", "Peter", "John", "Moses", "Felix", "Tony", "Henry", "Joseph", "Mark", "Paul", "Martin", "Eric", "Duncan", "Collins", "Dennis"],
+        LN = ["Otieno", "Mwangi", "Kiptoo", "Wanjala", "Ochieng", "Njoroge", "Mutua", "Owino", "Kamau", "Wekesa", "Kibet", "Onyango", "Odhiambo", "Maina", "Rotich", "Achieng", "Mbugua", "Okoth", "Chege", "Barasa", "Kiprono", "Omondi", "Gitau", "Were", "Wafula", "Simiyu", "Juma", "Ouma"];
+    var NAMES = t.id > 6 ? [0, 1, 2, 3].map(function (j) { return FN[(t.id * 5 + j * 7) % FN.length] + " " + LN[(t.id * 3 + j * 11) % LN.length]; }) : [["Brian Otieno", "Kevin Mwangi", "Dennis Kiptoo", "Collins Wanjala"], ["Victor Ochieng", "Samuel Njoroge", "Eric Mutua", "Felix Owino"], ["George Kamau", "Allan Wekesa", "Moses Kibet", "Tony Onyango"],
       ["Patrick Odhiambo", "Ian Maina", "Joseph Rotich", "Mark Achieng"], ["Daniel Mbugua", "Stephen Okoth", "Paul Chege", "Henry Barasa"], ["Peter Kiprono", "John Omondi", "Martin Gitau", "Duncan Were"]][t.id - 1];
     NAMES.forEach(function (n, j) {
       players.push({ id: t.id * 10 + j, name: n, first_name: n.split(" ")[0], last_name: n.split(" ")[1], team: t.name, team_name: t.name, team_id: t.id, teamName: t.name,
@@ -179,7 +213,7 @@
       var fx = groups[name], mine = fx.filter(function (f) { return f.home_team_id === tid || f.away_team_id === tid; });
       if (!mine.length) return;
       var league = name !== CUP, rows = {};
-      if (league) teams.forEach(function (t) { rows[t.id] = blank(t); });
+      if (league) teams.forEach(function (t) { if (t.division === name) rows[t.id] = blank(t); });
       fx.forEach(function (f) {
         [[f.homeTeam, f.homeScore, f.awayScore], [f.awayTeam, f.awayScore, f.homeScore]].forEach(function (x) {
           var r = rows[x[0].id] || (rows[x[0].id] = blank(x[0])); if (!done(f)) return;
@@ -201,7 +235,7 @@
         ofx.push(f);
       });
       var lb = brief(played[0]);
-      comps.push({ key: name, name: league ? "WCNL Premier League 2026" : name, type: league ? "league" : "cup", record: me, position: league ? me.pos : null, teams: tb.length,
+      comps.push({ key: name, name: league ? name + " 2026" : name, division: league ? name : null, type: league ? "league" : "cup", record: me, position: league ? me.pos : null, teams: tb.length,
         positionLabel: league ? (me.played ? ordinal(me.pos) + " of " + tb.length : "Not started") : (up.length ? "Still in the competition" : lb && lb.result === "L" ? "Knocked out" : "Waiting for the next round"),
         table: league ? tb.map(function (r) { return { pos: r.pos, id: r.id, name: r.name, played: r.played, wins: r.wins, draws: r.draws, losses: r.losses, gd: r.gd, points: r.points, isTeam: r.id === tid }; }) : [],
         form: played.slice(0, 5).map(function (f) { return brief(f).result; }), cleanSheets: cs, biggestWin: big,
@@ -273,7 +307,8 @@
         if (id) return { success: true, data: fixtures.filter(function (f) { return f.id === id; })[0] };
         var type = q.get("type") || "all", list = byTeam(fixtures, q);
         if (type === "upcoming") list = list.filter(function (f) { return f.status !== "completed"; });
-        if (type === "results") list = list.filter(function (f) { return f.status === "completed"; });
+        if (type === "results") list = list.filter(function (f) { return f.status === "completed"; }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+        if (type === "upcoming") list = list.slice().sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
         var lim = +(q.get("limit") || 0);
         list = lim ? list.slice(0, lim) : list;
         if (/\/admin(\/|$)/.test(location.pathname)) list = list.map(function (f) { var c = {}; for (var k in f) c[k] = f[k]; c.homeTeam = f.homeTeam.name; c.awayTeam = f.awayTeam.name; return c; });
@@ -285,8 +320,9 @@
         if (q.get("type") === "top_scorers") return { success: true, data: players.slice().sort(function (a, b) { return b.goals - a.goals; }).slice(0, +(q.get("limit") || 10)).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, teamLogo: "", position: p.position, goals: p.goals, assists: p.assists, appearances: 8 }; }) };
         return { success: true, data: q.get("team_id") ? players.filter(function (p) { return p.team_id === +q.get("team_id"); }) : players };
       case "news.php": return { success: true, data: id ? news[0] : news };
-      case "competitions.php": return { success: true, data: [{ id: 1, name: "WCNL Premier League 2026", type: "league", status: "active", season: "2026", teams_count: 6 }] };
-      case "divisions.php": return { success: true, data: [{ id: 1, name: DIV }] };
+      case "competitions.php": return { success: true, data: DIVS.map(function (d) { return { id: 10 + d.id, name: d.name + " 2026", type: "league", status: "active", season: "2026", teams_count: d.size, division: d.name, level: d.level }; })
+        .concat([{ id: 2, name: CUP, type: "cup", status: "active", season: "2026", teams_count: 6 }]) };
+      case "divisions.php": return { success: true, data: DIVS.map(function (d) { return { id: d.id, name: d.name, level: d.level, teams_count: d.size }; }) };
       case "stats.php":
         return { success: true, data: { topScorers: players.slice(0, 5).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, goals: p.goals, value: p.goals }; }), topAssists: [], players: players } };
       case "player_profile.php":
@@ -295,7 +331,7 @@
         if (!pl) return { success: false, message: "Player not found" };
         var tm = teams[pl.team_id - 1];
         return { success: true, data: { id: pl.id, name: pl.name, firstName: pl.first_name, lastName: pl.last_name, position: pl.position, number: pl.number, age: pl.age, nationality: "Kenya",
-          photo: null, teamId: tm.id, teamName: tm.name, teamLogo: tm.logo, division: DIV, bio: null,
+          photo: null, teamId: tm.id, teamName: tm.name, teamLogo: tm.logo, division: tm.division, bio: null,
           stats: { appearances: 8, goals: pl.goals, assists: pl.assists, yellowCards: 1, redCards: 0, cleanSheets: pl.position === "Goalkeeper" ? 3 : 0 },
           recentGoals: pl.goals ? [{ minute: 34, date: iso(-4), homeTeam: teams[1].name, awayTeam: teams[0].name, homeScore: 1, awayScore: 2 }] : [],
           teamForm: fixtures.filter(function (f) { return f.status === "completed" && (f.home_team_id === tm.id || f.away_team_id === tm.id); }).map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };

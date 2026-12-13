@@ -77,7 +77,8 @@
       grid.appendChild(el("div", { class: "ts-block" }, [el("div", { class: "ts-h", text: t.length > rows.length ? "Table (around us)" : "Table" }),
         el("table", { class: "ts-table" }, [el("thead", null, [el("tr", null, ["#", "Team", "P", "W", "D", "L", "GD", "Pts"].map(function (h) { return el("th", { text: h }); }))]),
           el("tbody", null, rows.map(function (x) {
-            return el("tr", { class: x.isTeam ? "ts-me" : "" }, [el("td", { text: x.pos }), el("td", { class: "ts-tname", text: x.name }), el("td", { text: x.played }), el("td", { text: x.wins }), el("td", { text: x.draws }), el("td", { text: x.losses }),
+            var zn = W.zoneOf ? W.zoneOf({ position: x.pos, division: c.division || c.name }, t.length) : null;
+            return el("tr", { class: x.isTeam ? "ts-me" : "" }, [el("td", { text: x.pos, style: zn ? "box-shadow:inset 4px 0 0 " + zn.color : null, title: zn ? zn.label : null }), el("td", { class: "ts-tname", text: x.name }), el("td", { text: x.played }), el("td", { text: x.wins }), el("td", { text: x.draws }), el("td", { text: x.losses }),
               el("td", { text: (x.gd > 0 ? "+" : "") + x.gd }), el("td", null, [el("b", { text: x.points })])]);
           }))])]));
     }

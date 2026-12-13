@@ -103,6 +103,8 @@
       groups[k].push(t);
     });
     var out = [];
+    order.forEach(function (k) { var d = k.split("|").slice(1).join("|"); knownLevels[d] = guessLevel(d); });
+    order.sort(function (a, b) { return guessLevel(a.split("|").slice(1).join("|")) - guessLevel(b.split("|").slice(1).join("|")); });
     order.forEach(function (k) {
       groups[k].slice().sort(cmp).forEach(function (t, i) {
         var c = {}; for (var p in t) c[p] = t[p];
@@ -114,6 +116,81 @@
   }
   window.__wcnlRank = rank;
   W.rankStandings = rank;
+
+  // ---------- league table zones (promotion / relegation colour bars) ----------
+  // Settings: site_extras "zones" = { divisions: { "<division name>": { level: 1, zones: [{label, color, from: "top"|"bottom", count}] } } }
+  // Without settings: the top level gets top 4 blue + bottom 3 red; middle levels get promotion (green),
+  // play-offs (amber) and relegation (red); the lowest level gets promotion and play-offs only.
+  var ZC = { blue: "#2563eb", green: "#16a34a", amber: "#f59e0b", red: "#dc2626" };
+  var zoneCfg = null; try { zoneCfg = JSON.parse(localStorage.getItem("wcnl:zones") || "null"); } catch (e) {}
+  function divName(t) { return String((t && (t.division || t.division_name)) || "").trim(); }
+  function groupKey(t) { return (t && (t.group || "")) + "|" + divName(t); }
+  function cfgFor(d) { var all = (zoneCfg && zoneCfg.divisions) || {}; return all[d] || all[d.toLowerCase()] || null; }
+  function guessLevel(d) {
+    var c = cfgFor(d); if (c && +c.level) return +c.level;
+    var n = d.toLowerCase();
+    if (!n || /premier|super|elite|top|national|championship/.test(n)) return 1;
+    var m = n.match(/\b(one|two|three|four|five|1|2|3|4|5)\b/); if (!m) return 1;
+    return ({ one: 1, two: 2, three: 3, four: 4, five: 5 }[m[1]] || +m[1]) + 1;
+  }
+  var knownLevels = {};
+  function maxLevel() { var m = 1; for (var k in knownLevels) m = Math.max(m, knownLevels[k]); if (zoneCfg && zoneCfg.divisions) for (var d in zoneCfg.divisions) m = Math.max(m, +zoneCfg.divisions[d].level || 1); return m; }
+  function zonesFor(d) {
+    var c = cfgFor(d); if (c && Array.isArray(c.zones)) return c.zones;
+    return autoZones(d);
+  }
+  function autoZones(d, lvIn) {
+    var lv = lvIn || guessLevel(d), max = maxLevel();
+    if (lv <= 1) return [{ label: "Top four", color: ZC.blue, from: "top", count: 4 }].concat(max > 1 ? [{ label: "Relegation", color: ZC.red, from: "bottom", count: 3 }] : []);
+    var z = [{ label: "Promotion", color: ZC.green, from: "top", count: 2 }, { label: "Promotion play-offs", color: ZC.amber, from: "top", count: 4, after: 2 }];
+    if (lv < max) z.push({ label: "Relegation", color: ZC.red, from: "bottom", count: 3 });
+    return z;
+  }
+  function zoneOf(row, size) {
+    var pos = +row.position || 0; if (!pos || !size) return null;
+    var z = zonesFor(divName(row)), topUsed = 0;
+    for (var i = 0; i < z.length; i++) {
+      var c = Math.max(0, +z[i].count || 0);
+      if (z[i].from === "bottom") { if (pos > size - c) return z[i]; }
+      else { var start = z[i].after != null ? +z[i].after : topUsed; if (pos > start && pos <= start + c) return z[i]; topUsed = Math.max(topUsed, start + c); }
+    }
+    return null;
+  }
+  function sizeOf(row, list) {
+    if (typeof list === "number") return list;
+    var k = groupKey(row); return (list || []).filter(function (t) { return groupKey(t) === k; }).length;
+  }
+  /** Style for the position cell / row: a coloured bar on the left. */
+  window.__wcnlZone = function (row, list) {
+    var z = zoneOf(row, sizeOf(row, list)); if (!z) return { boxShadow: "inset 4px 0 0 transparent" };
+    return { boxShadow: "inset 4px 0 0 " + z.color };
+  };
+  /** For the admin settings page: automatic zones for a list of division names. */
+  W.zoneDefaults = function (names) {
+    (names || []).forEach(function (n) { knownLevels[n] = guessLevel(n); });
+    var o = {}; (names || []).forEach(function (n) { var lv = guessLevel(n); o[n] = { level: lv, zones: autoZones(n, lv) }; }); return o;
+  };
+  W.zoneAuto = autoZones;
+  W.setZoneConfig = function (c) { zoneCfg = c; try { localStorage.setItem("wcnl:zones", JSON.stringify(c)); } catch (e) {} };
+  W.zoneOf = function (row, list) { return zoneOf(row, sizeOf(row, list)); };
+  /** Legend under a table. */
+  window.__wcnlZoneLegend = function (J, list) {
+    var rows = list || []; if (!rows.length || !J) return null;
+    var d = divName(rows[0]), seen = {}, items = [];
+    zonesFor(d).forEach(function (z) { if (!seen[z.label + z.color] && (+z.count || 0) > 0) { seen[z.label + z.color] = 1;
+      items.push(J.jsxs("span", { style: { display: "inline-flex", alignItems: "center", gap: "6px", marginRight: "16px", whiteSpace: "nowrap" },
+        children: [J.jsx("i", { style: { width: "12px", height: "12px", borderRadius: "3px", background: z.color, display: "inline-block" } }), z.label] }, z.label + z.color)); } });
+    if (!items.length) return null;
+    return J.jsx("div", { className: "wcnl-zone-legend", style: { display: "flex", flexWrap: "wrap", rowGap: "6px", padding: "10px 16px", fontSize: "12px", color: "hsl(var(--muted-foreground, 220 9% 46%))", borderTop: "1px solid hsl(var(--border, 220 13% 91%))" }, children: items });
+  };
+  /** The top-level division only, ranked (used by the home page League Table). */
+  window.__wcnlTopLeague = function (list) {
+    var r = rank(list || []); if (!Array.isArray(r) || !r.length) return r;
+    var best = null; r.forEach(function (t) { var lv = guessLevel(divName(t)); if (best == null || lv < best) best = lv; });
+    var first = r.filter(function (t) { return guessLevel(divName(t)) === best; });
+    var k = groupKey(first[0]); return first.filter(function (t) { return groupKey(t) === k; });
+  };
+  W.extrasReady.then(function (d) { if (d && d.zones) { zoneCfg = d.zones; try { localStorage.setItem("wcnl:zones", JSON.stringify(d.zones)); } catch (e) {} } });
 
   // ---------- team logo with fallback ----------
   function initials(n) { return String(n || "?").split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase(); }

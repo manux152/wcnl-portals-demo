@@ -298,6 +298,12 @@
     };
     return Comp;
   };
+  /** Plain-DOM use (e.g. the Road to the Final match centre): returns a stop() function. */
+  W.renderMatchExtras = function (root, fixture, variant) {
+    if (!styled) { var s = document.createElement("style"); s.setAttribute("data-wcnl", "fixtures"); s.textContent = css; document.head.appendChild(s); styled = true; }
+    root.classList.add("wf-root");
+    return render(root, normFixture(fixture || {}), variant);
+  };
   W.predictFixture = predict;
   W.clockState = clockState;
 })();

@@ -166,6 +166,39 @@
       el("label", { class: "wa-switch" }, [mZoom, el("span", { text: "Zoom images when the mouse hovers over a card" })])
     ]));
 
+    // Road to the Final (round-robin competitions → interactive bracket)
+    var rd = d.road || {}, rcomp = (rd.competitions && !Array.isArray(rd.competitions)) ? rd.competitions : {};
+    var rEn = el("input", { type: "checkbox" }); rEn.checked = rd.enabled !== false;
+    var rOdds = el("input", { type: "checkbox" }); rOdds.checked = rd.show_odds !== false;
+    var rTitle = el("input", { type: "text", maxlength: "80", value: rd.title || "Road to the Final" });
+    var rstate = {};
+    var rbox = el("div", { class: "wa-zones" }, [el("p", { class: "wa-muted", text: "Loading competitions…" })]);
+    root.appendChild(el("section", { class: "wa-card" }, [
+      el("h2", { text: "Road to the Final" }),
+      el("p", { class: "wa-muted", text: "Round-robin competitions get an interactive road to the final automatically: group tables, a bracket seeded from them (projected until the groups finish), knockout results, team routes and title odds. It shows on the Road to Final page, on Standings and on each team's portal. Groups are worked out from the fixtures (teams that play each other in a round robin form a group). Automatic shows it for competitions with two or more groups and for single-table round robins that are not leagues; switch a league on to add play-offs for its top teams." }),
+      el("label", { class: "wa-switch" }, [rEn, el("span", { text: "Show the Road to the Final" })]),
+      el("label", { class: "wa-switch" }, [rOdds, el("span", { text: "Show chances (qualify, reach the final, win), worked out by playing out the remaining games" })]),
+      field("Heading", rTitle),
+      rbox
+    ]));
+    fetch("/api/competitions.php?action=list", { headers: { Accept: "application/json", Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json(); }).then(function (j) { return Array.isArray(j.data) ? j.data : []; }).catch(function () { return []; })
+      .then(function (list) {
+        rbox.innerHTML = "";
+        if (!list.length) { rbox.appendChild(el("p", { class: "wa-muted", text: "No competitions yet." })); return; }
+        list.forEach(function (c) {
+          var cur = rcomp[c.id] || {}, st = rstate[c.id] = { mode: cur.mode || "auto", per_group: cur.per_group || 2, top: cur.top || 4, title: cur.title || "" };
+          var mode = el("select", {}, [["auto", "Automatic"], ["on", "Always show"], ["off", "Hide"]].map(function (o) { var x = el("option", { value: o[0], text: o[1] }); if (o[0] === st.mode) x.selected = true; return x; }));
+          var per = el("select", {}, [1, 2, 3, 4].map(function (n) { var x = el("option", { value: n, text: n + " per group" }); if (n === +st.per_group) x.selected = true; return x; }));
+          var top = el("select", {}, [2, 4, 8, 16].map(function (n) { var x = el("option", { value: n, text: n === 2 ? "Top 2 (final only)" : "Top " + n }); if (n === +st.top) x.selected = true; return x; }));
+          var ttl = el("input", { type: "text", maxlength: "80", placeholder: "Heading (optional)", value: st.title });
+          mode.onchange = function () { st.mode = mode.value; }; per.onchange = function () { st.per_group = +per.value; }; top.onchange = function () { st.top = +top.value; }; ttl.oninput = function () { st.title = ttl.value; };
+          rbox.appendChild(el("div", { class: "wa-zdiv" }, [
+            el("div", { class: "wa-zhead" }, [el("strong", { text: c.name + (c.type ? " (" + c.type + ")" : "") }), el("label", { class: "wa-zn" }, ["Show", mode])]),
+            el("div", { class: "wa-grid" }, [field("Through from each group", per), field("Single table: play-off for", top), field("Custom heading", ttl)])]));
+        });
+      });
+
     // league table zones (promotion / relegation colours)
     var zcfg = (d.zones && d.zones.divisions && !Array.isArray(d.zones.divisions)) ? d.zones.divisions : {};
     var zstate = {}; // name -> {custom, level, zones}
@@ -231,6 +264,8 @@
           utc_offset: +mUtc.value, show_predictions: mPred.checked },
         footer: { enabled: fEn.checked, image: fImg, title: fTitle.value.trim(), motto: fMotto.value.trim(), vision: fVision.value.trim(), layout: fLayout.value },
         media: { fit: mFit.value, banners: mBan.value, hover_zoom: mZoom.checked },
+        road: { enabled: rEn.checked, show_odds: rOdds.checked, title: rTitle.value.trim(), competitions: (function () { var o = {}; Object.keys(rstate).forEach(function (k) { var st = rstate[k];
+          if (st.mode !== "auto" || +st.per_group !== 2 || +st.top !== 4 || (st.title || "").trim()) o[k] = { mode: st.mode, per_group: +st.per_group, top: +st.top, title: (st.title || "").trim() }; }); return o; })() },
         zones: { divisions: (function () { var o = {}; Object.keys(zstate).forEach(function (n) { var st = zstate[n];
           if (st.custom) o[n] = { level: st.level, zones: st.zones.filter(function (z) { return (z.label || "").trim() && (+z.count || 0) > 0; }) };
           else if (st.level !== ((window.WCNL && WCNL.zoneDefaults ? WCNL.zoneDefaults([n])[n] : {}).level || 1)) o[n] = { level: st.level, zones: window.WCNL && WCNL.zoneAuto ? WCNL.zoneAuto(n, st.level) : [] };

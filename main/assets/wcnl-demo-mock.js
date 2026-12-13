@@ -55,6 +55,30 @@
   var CUP = "Western Cup 2026";
   [fx(201, 0, 3, -7, "completed", 2, 1), fx(202, 1, 4, -7, "completed", 0, 1), fx(203, 2, 5, -8, "completed", 1, 1), fx(204, 0, 4, 6, "scheduled", null, null)]
     .forEach(function (f) { f.division = f.division_name = CUP; f.competition_id = 2; fixtures.push(f); });
+  // Road to the Final demos: a group-stage cup in progress (bracket projected) and last season's finished one
+  var RR = [{ id: 3, name: "Western Champions Cup 2026", type: "Friendly" }, { id: 4, name: "Super Eight 2025", type: "Friendly" }];
+  function rrfx(comp, id, h, a, day, hs, as) {
+    var f = fx(id, h, a, day, hs == null ? "scheduled" : "completed", hs, as);
+    f.division = f.division_name = comp.name; f.competition_id = comp.id; f.venue = f.venue_name = teams[h].homeVenue; fixtures.push(f); return f;
+  }
+  (function () {
+    var G = [[1, 35, 20, 48], [0, 21, 40, 55], [2, 6, 34, 50], [3, 22, 7, 44]], fidc = 3001;   // team indices (Kendu Bay FC is 35)
+    G.forEach(function (g, gi) {
+      [[0, 1, 2, 3], [0, 2, 1, 3], [3, 0, 2, 1]].forEach(function (rd, r) {
+        [[rd[0], rd[1]], [rd[2], rd[3]]].forEach(function (pr, k) {
+          var h = g[pr[0]], a = g[pr[1]];
+          if (r < 2) { var sh = 1.6 - pr[0] * 0.25, sa = 1.3 - pr[1] * 0.25; rrfx(RR[0], fidc++, h, a, -16 + r * 7 + gi % 2, goals(Math.max(0.3, sh)), goals(Math.max(0.3, sa))); }
+          else rrfx(RR[0], fidc++, h, a, 5 + (gi % 2) + k, null, null);
+        });
+      });
+    });
+    // Super Eight 2025: finished, Rapudo Saints won it
+    var A = [0, 1, 2, 3], B = [4, 5, 20, 21], fid2 = 3201, d0 = -230;
+    [[A, [[0, 1, 2, 1], [2, 3, 1, 1], [0, 2, 3, 0], [1, 3, 2, 0], [0, 3, 1, 1], [1, 2, 0, 1]]], [B, [[0, 1, 0, 2], [2, 3, 1, 0], [0, 2, 2, 2], [1, 3, 3, 1], [0, 3, 1, 0], [1, 2, 1, 1]]]].forEach(function (gg, gi) {
+      gg[1].forEach(function (m, i) { rrfx(RR[1], fid2++, gg[0][m[0]], gg[0][m[1]], d0 + Math.floor(i / 2) * 7 + gi, m[2], m[3]); });
+    });
+    rrfx(RR[1], fid2++, 0, 20, d0 + 28, 2, 1); rrfx(RR[1], fid2++, 5, 2, d0 + 29, 1, 2); rrfx(RR[1], fid2++, 0, 2, d0 + 36, 3, 2);
+  })();
   // today's games so the countdown, live clock and half-time break can be seen (times in the league time zone)
   var OFF = 3; try { var _sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); if (_sv && _sv.match && isFinite(+_sv.match.utc_offset)) OFF = +_sv.match.utc_offset; } catch (e) {}
   function today(id, h, a, minsFromNow) {
@@ -65,7 +89,7 @@
   fixtures.unshift(today(111, 5, 0, 20), today(112, 1, 3, -31), today(113, 2, 4, -52));
   var tbl = {}; teams.forEach(function (t) { tbl[t.id] = { id: t.id, team_id: t.id, name: t.name, team_name: t.name, logo: t.logo, division: t.division, division_name: t.division, group: null,
     played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, points: 0, res: [] }; });
-  fixtures.filter(function (f) { return f.status === "completed" && f.division !== CUP; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (f) {
+  fixtures.filter(function (f) { return f.status === "completed" && f.competition_id > 10; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (f) {
     [[f.home_team_id, f.homeScore, f.awayScore], [f.away_team_id, f.awayScore, f.homeScore]].forEach(function (x) {
       var r = tbl[x[0]]; r.played++; r.goalsFor += x[1]; r.goalsAgainst += x[2];
       if (x[1] > x[2]) { r.wins++; r.points += 3; r.res.push("W"); } else if (x[1] === x[2]) { r.draws++; r.points++; r.res.push("D"); } else { r.losses++; r.res.push("L"); }
@@ -325,7 +349,17 @@
         return { success: true, data: q.get("team_id") ? players.filter(function (p) { return p.team_id === +q.get("team_id"); }) : players };
       case "news.php": return { success: true, data: id ? news[0] : news };
       case "competitions.php": return { success: true, data: DIVS.map(function (d) { return { id: 10 + d.id, name: d.name + " 2026", type: "league", status: "active", season: "2026", teams_count: d.size, division: d.name, level: d.level }; })
-        .concat([{ id: 2, name: CUP, type: "cup", status: "active", season: "2026", teams_count: 6 }]) };
+        .concat([{ id: 2, name: CUP, type: "cup", status: "active", season: "2026", teams_count: 6 }], RR.map(function (c) { return { id: c.id, name: c.name, type: c.type, status: c.id === 3 ? "active" : "completed", season: c.id === 3 ? "2026" : "2025", teams_count: c.id === 3 ? 16 : 8 }; })) };
+      case "road_to_final.php":
+        var rcfg = { enabled: true, title: "Road to the Final", show_odds: true, competitions: {} };
+        try { var rsv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); if (rsv && rsv.road) rcfg = rsv.road; } catch (e) {}
+        var rcs = [{ id: 2, name: CUP, type: "Cup", status: "active" }].concat(RR).map(function (c) {
+          var fl = fixtures.filter(function (f) { return f.competition_id === c.id; }), tm = {};
+          fl.forEach(function (f) { [f.home_team_id, f.away_team_id].forEach(function (tid) { var t = teams[tid - 1]; tm[tid] = { id: t.id, name: t.name, logo: t.logo, slug: t.slug }; }); });
+          return { id: c.id, name: c.name, type: c.type, status: c.status || (c.id === 3 ? "active" : "completed"), teams: Object.keys(tm).map(function (k) { return tm[k]; }),
+            fixtures: fl.map(function (f) { return { id: f.id, h: f.home_team_id, a: f.away_team_id, date: f.date, time: f.time, status: f.status, hs: f.homeScore, as: f.awayScore, venue: f.venue }; }) };
+        });
+        return { success: true, data: { config: rcfg, competitions: rcs } };
       case "divisions.php": return { success: true, data: DIVS.map(function (d) { return { id: d.id, name: d.name, level: d.level, teams_count: d.size }; }) };
       case "stats.php":
         return { success: true, data: { topScorers: players.slice(0, 5).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, goals: p.goals, value: p.goals }; }), topAssists: [], players: players } };
@@ -383,8 +417,9 @@
           faqs: [{ question: "How do I register a team?", answer: "Team managers can register through the league office. Registration for next season opens in January.", keywords: "register, registration, join, sign up" },
                  { question: "How much are tickets?", answer: "Entry to league matches is free unless the home club announces otherwise.", keywords: "ticket, tickets, entry, price, cost" }] } };
         if (!ex.footer) ex.footer = demoFooter(); if (!ex.media) ex.media = demoMedia();
+        if (!ex.road) ex.road = { enabled: true, title: "Road to the Final", show_odds: true, competitions: {} };
         if (!ex.match) ex.match = { half_minutes: 45, halves: 2, break_minutes: 15, countdown_minutes: 30, show_predictions: true, utc_offset: 3 };
-        if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; if (b.footer) ex.footer = b.footer; if (b.media) ex.media = b.media; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
+        if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; if (b.footer) ex.footer = b.footer; if (b.media) ex.media = b.media; if (b.road) ex.road = b.road; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
         if (q.has("public")) { var pb = {}; for (var bk in ex.branding) pb[bk] = ex.branding[bk]; pb.logo_url = DEMO_LOGO; return { success: true, data: { branding: pb, footer: ex.footer, media: ex.media } }; }
         return { success: true, data: ex };
       default: return { success: true, data: [] };

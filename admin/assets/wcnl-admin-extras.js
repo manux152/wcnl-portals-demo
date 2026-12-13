@@ -266,6 +266,59 @@
     return [cols.map(esc).join(",")].concat(rows.map(function (r) { return cols.map(function (c) { return esc(r[c]); }).join(","); })).join("\r\n");
   }
 
+  // ---- navy & gold branded report layout (logo + watermark), shared by screen and print
+  var NAVY = "#0a1f44", GOLD = "#c9a227", brandP = null;
+  function mediaUrl(e) {
+    if (!e) return "";
+    if (/^(https?:|data:|blob:)/.test(e)) return e;
+    if (e.indexOf("serve_media.php") >= 0) { var n = e.charAt(0) === "/" ? e : "/" + e; return n.indexOf("source=admin") < 0 ? n + (n.indexOf("?") >= 0 ? "&" : "?") + "source=admin" : n; }
+    var m = e.match(/(?:^|\/)(?:public\/)?media\/([^\/]+)\/([^\/?#]+)$/);
+    if (m) return "/api/serve_media.php?file=" + encodeURIComponent(m[2]) + "&section=" + encodeURIComponent(m[1]) + "&source=admin";
+    if (e.indexOf("/") < 0) return "/api/serve_media.php?file=" + encodeURIComponent(e) + "&section=general&source=admin";
+    return e.charAt(0) === "/" ? e : "/" + e;
+  }
+  function brand() {
+    if (!brandP) brandP = fetch(((window.WNCL_CONFIG || {}).EXTRAS_API) || "/api/site_extras.php?public=1").then(function (r) { return r.json(); })
+      .then(function (j) { var b = (j && j.data && j.data.branding) || {}; return { name: b.site_name || "Western Conference", logo: mediaUrl(b.logo_url || "") }; })
+      .catch(function () { return { name: (window.WCNL && WCNL.brand && WCNL.brand().site_name) || "Western Conference", logo: "" }; });
+    return brandP;
+  }
+  window.WCNL = window.WCNL || {}; window.WCNL.reportBrand = brand; window.WCNL.mediaUrl = mediaUrl;
+  function h(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  var RP_CSS = ".rp{position:relative;border:3px solid " + GOLD + ";background:#fff;color:#1f2937;overflow:hidden;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+    ".rp-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:0}" +
+    ".rp-wm img{width:min(55%,420px);opacity:.09}.rp-wm span{position:absolute;transform:rotate(-30deg);font-size:clamp(28px,7vw,90px);font-weight:800;letter-spacing:.3em;color:" + NAVY + ";opacity:.05;white-space:nowrap;text-transform:uppercase}" +
+    ".rp-head{position:relative;z-index:1;background:" + NAVY + ";color:#fff;display:flex;align-items:center;gap:16px;padding:18px 22px;border-bottom:4px solid " + GOLD + "}" +
+    ".rp-head img{height:64px;width:auto;max-width:140px;object-fit:contain;background:#fff;border:2px solid " + GOLD + ";border-radius:8px;padding:4px}" +
+    ".rp-org{color:" + GOLD + ";font-size:13px;font-weight:700;letter-spacing:.18em;text-transform:uppercase}.rp-head h1{margin:2px 0 0;font-size:24px;color:#fff;font-weight:700}" +
+    ".rp-meta{margin-left:auto;text-align:right;font-size:12px;color:#d6dbe6;line-height:1.6}" +
+    ".rp-body{position:relative;z-index:1;padding:18px 22px;overflow:auto}" +
+    ".rp-body table{width:100%;border-collapse:collapse;font-size:13px;background:transparent}" +
+    ".rp-body th{background:" + NAVY + ";color:" + GOLD + ";text-align:left;padding:8px;border:1px solid " + GOLD + ";font-weight:700;white-space:nowrap}" +
+    ".rp-body td{padding:7px 8px;border:1px solid #e5d9a8;white-space:nowrap}.rp-body tbody tr:nth-child(even) td{background:rgba(251,247,233,.55)}" +
+    ".rp-foot{position:relative;z-index:1;background:" + NAVY + ";color:#d6dbe6;font-size:11px;padding:10px 22px;border-top:3px solid " + GOLD + ";display:flex;justify-content:space-between}.rp-foot b{color:" + GOLD + "}";
+  function reportMarkup(b, title, metaLines, rows) {
+    var img = b.logo ? '<img src="' + h(b.logo) + '" alt="">' : "";
+    var cols = rows.length ? Object.keys(rows[0]) : [];
+    var table = rows.length ? "<table><thead><tr>" + cols.map(function (c) { return "<th>" + h(c) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.map(function (r) { return "<tr>" + cols.map(function (c) { return "<td>" + h(r[c]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>" : "<p>No data for this report and filter.</p>";
+    return '<div class="rp"><div class="rp-wm">' + img + "<span>" + h(b.name) + "</span></div>" +
+      '<div class="rp-head">' + img + '<div><div class="rp-org">' + h(b.name) + "</div><h1>" + h(title) + '</h1></div><div class="rp-meta">' +
+      ["Generated " + new Date().toLocaleString()].concat(metaLines).map(h).join("<br>") + "</div></div>" +
+      '<div class="rp-body">' + table + '</div><div class="rp-foot"><span><b>' + h(b.name) + "</b> · Official report</span><span>Page generated from the admin portal</span></div></div>";
+  }
+  function printReport(title, html) {
+    var f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    document.body.appendChild(f);
+    var d = f.contentWindow.document;
+    d.open(); d.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + h(title) + "</title><style>@page{margin:10mm}body{margin:0}" + RP_CSS +
+      ".rp-wm{position:fixed}.rp-body{overflow:visible}.rp-body td,.rp-body th{white-space:normal}thead{display:table-header-group}tr{page-break-inside:avoid}</style></head><body>" + html + "</body></html>"); d.close();
+    var go = function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} setTimeout(function () { f.remove(); }, 1500); };
+    var imgs = d.images, left = imgs.length; if (!left) setTimeout(go, 100);
+    for (var i = 0; i < imgs.length; i++) { imgs[i].onload = imgs[i].onerror = function () { if (--left === 0) go(); }; }
+    setTimeout(function () { if (left > 0) { left = -1; go(); } }, 3000);
+  }
+
   function render(root) {
     root.innerHTML = "";
     var type = el("select", null, Object.keys(REPORTS).map(function (k) { return el("option", { value: k, text: REPORTS[k].label }); }));
@@ -273,26 +326,22 @@
     var div = el("select", null, [el("option", { value: "", text: "All divisions" })]);
     get("divisions.php?action=list").then(function (ds) { ds.forEach(function (d) { div.appendChild(el("option", { value: d.name, text: d.name })); }); }).catch(function () {});
     var out = el("div", { class: "wr-out" }), meta = el("p", { class: "wa-muted" });
-    var last = [];
+    var last = [], lastHtml = "", lastTitle = "";
     function lab(t, c) { return el("label", { class: "wr-f" }, [el("span", { text: t }), c]); }
     function run() {
       out.innerHTML = ""; out.appendChild(el("p", { class: "wa-muted", text: "Building report…" }));
       var R = REPORTS[type.value];
-      R.build({ from: from.value, to: to.value, division: div.value }).then(function (rows) {
-        last = rows; out.innerHTML = "";
-        var site = (window.WCNL && window.WCNL.brand && window.WCNL.brand().site_name) || "Western Conference";
-        out.appendChild(el("h2", { class: "wr-title", text: site + " – " + R.label }));
-        meta.textContent = rows.length + " row" + (rows.length === 1 ? "" : "s") + " · generated " + new Date().toLocaleString() + (from.value || to.value ? " · " + (from.value || "start") + " to " + (to.value || "today") : "") + (div.value ? " · " + div.value : "");
-        out.appendChild(el("p", { class: "wa-muted wr-meta", text: meta.textContent }));
-        if (!rows.length) { out.appendChild(el("p", { text: "No data for this report and filter." })); return; }
-        var cols = Object.keys(rows[0]);
-        out.appendChild(el("div", { class: "wr-scroll" }, [el("table", { class: "wr-table" }, [
-          el("thead", null, [el("tr", null, cols.map(function (c) { return el("th", { text: c }); }))]),
-          el("tbody", null, rows.map(function (r) { return el("tr", null, cols.map(function (c) { return el("td", { text: r[c] == null ? "" : String(r[c]) }); })); }))
-        ])]));
+      Promise.all([R.build({ from: from.value, to: to.value, division: div.value }), brand()]).then(function (res) {
+        var rows = res[0], b = res[1];
+        last = rows; lastTitle = R.label;
+        var metaLines = [rows.length + " row" + (rows.length === 1 ? "" : "s")];
+        if (from.value || to.value) metaLines.push((from.value || "Start") + " to " + (to.value || "today"));
+        if (div.value) metaLines.push(div.value);
+        lastHtml = reportMarkup(b, R.label, metaLines, rows);
+        out.innerHTML = lastHtml;
       }).catch(function (e) { out.innerHTML = ""; out.appendChild(el("p", { class: "wa-status wa-err", text: "Couldn't build the report: " + e.message })); });
     }
-    root.appendChild(el("div", { class: "wa-top" }, [el("h1", { text: "Reports" }), el("p", { class: "wa-muted", text: "Generate league reports, then download them as CSV (Excel) or print / save as PDF." })]));
+    root.appendChild(el("div", { class: "wa-top" }, [el("h1", { text: "Reports" }), el("p", { class: "wa-muted", text: "Generate league reports with the organisation's logo and colours, then download them as CSV (Excel) or print / save as PDF." })]));
     root.appendChild(el("section", { class: "wa-card wr-controls" }, [
       el("div", { class: "wr-row" }, [lab("Report", type), lab("Division", div), lab("From", from), lab("To", to)]),
       el("div", { class: "wr-row" }, [
@@ -302,10 +351,10 @@
           var a = el("a", { href: URL.createObjectURL(new Blob(["﻿" + csv(last)], { type: "text/csv;charset=utf-8" })), download: "wcnl-" + type.value + "-" + new Date().toISOString().slice(0, 10) + ".csv" });
           document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
         } }),
-        el("button", { type: "button", class: "wa-btn", text: "Print / PDF", onclick: function () { if (last.length) window.print(); } })
+        el("button", { type: "button", class: "wa-btn", text: "Print / PDF", onclick: function () { if (lastHtml) printReport(lastTitle, lastHtml); } })
       ])
     ]));
-    root.appendChild(el("section", { class: "wa-card wr-print" }, [out]));
+    root.appendChild(el("section", { class: "wr-print" }, [out]));
     type.addEventListener("change", run); div.addEventListener("change", run);
     run();
   }
@@ -316,8 +365,8 @@
     ".wr-title{font-size:18px;font-weight:600;margin:0}.wr-scroll{overflow:auto}",
     ".wr-table{width:100%;border-collapse:collapse;font-size:14px}.wr-table th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;border-bottom:2px solid #e5e7eb;padding:8px}",
     ".wr-table td{padding:8px;border-bottom:1px solid #f1f5f9;white-space:nowrap}.wr-table tbody tr:nth-child(even){background:rgba(0,0,0,.02)}",
-    "@media print{body *{visibility:hidden!important}.wr-print,.wr-print *{visibility:visible!important}.wr-print{position:absolute;left:0;top:0;width:100%;border:0!important}}"
-  ].join("");
+    ".wr-print{border-radius:6px;overflow:hidden}"
+  ].join("") + RP_CSS;
   var styled = false, Comp = null;
   window.__wcnlAdminReportsPage = function (React, J) {
     if (Comp) return Comp;

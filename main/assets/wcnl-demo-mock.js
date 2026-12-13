@@ -57,12 +57,106 @@
     var tid = +(q.get("team_id") || 0);
     return tid ? list.filter(function (f) { return f.home_team_id === tid || f.away_team_id === tid; }) : list;
   }
+  var DEMO_LOGO = svgLogo("#0a1f44", "#c9a227", "WC");
+  // ---- Email Center (demo: nothing is really sent; data is kept in this browser)
+  var EC_KEY = "wcnl:demoEmail";
+  var EC_TPL = [
+    ["account_created", "Welcome / new account", "automation", "Welcome to {{site_name}}, {{first_name}}", "<h2>Welcome, {{first_name}}!</h2>\n<p>An account has been created for you on the {{site_name}} admin portal.</p>\n<p><strong>Username:</strong> {{username}}</p>\n<p>Your verification code is:</p>\n{{code_box}}\n<p>You'll be asked for this code the first time you sign in.</p>\n{{button:Sign in|{{login_url}}}}"],
+    ["login_code", "Sign-in verification code", "automation", "{{code}} is your {{site_name}} verification code", "<h2>Your verification code</h2>\n<p>Hi {{first_name}}, use this code to finish signing in:</p>\n{{code_box}}\n<p>It expires in 15 minutes.</p>\n<p class=\"muted\">Device: {{device}} · IP: {{ip}} · {{time}}</p>"],
+    ["new_device", "New device sign-in alert", "automation", "New sign-in to your {{site_name}} account", "<h2>New sign-in detected</h2>\n<p>Hi {{first_name}}, your account was just used to sign in from a new device.</p>\n<table class=\"kv\"><tr><td>Device</td><td>{{device}}</td></tr><tr><td>IP address</td><td>{{ip}}</td></tr><tr><td>Time</td><td>{{time}}</td></tr></table>\n<p>If this wasn't you, change your password now.</p>"],
+    ["password_reset", "Password reset code", "automation", "Reset your {{site_name}} password", "<h2>Password reset</h2>\n<p>Hi {{first_name}}, use this code to reset your password:</p>\n{{code_box}}\n<p>It expires in 15 minutes.</p>"],
+    ["password_changed", "Password changed notice", "automation", "Your {{site_name}} password was changed", "<h2>Password changed</h2>\n<p>Hi {{first_name}}, the password for your account ({{username}}) was changed on {{time}}.</p>"],
+    ["fixture_reminder", "Fixture reminder", "automation", "Match reminder: {{fixture}} on {{date}}", "<h2>Match reminder</h2>\n<p>Hi {{first_name}}, {{team}} has a match coming up.</p>\n<table class=\"kv\"><tr><td>Match</td><td>{{fixture}}</td></tr><tr><td>Date</td><td>{{date}}</td></tr><tr><td>Kick-off</td><td>{{kickoff}}</td></tr><tr><td>Venue</td><td>{{venue}}</td></tr></table>\n{{button:View fixtures|{{site_url}}/fixtures}}"],
+    ["result_published", "Result published", "automation", "Full time: {{score}}", "<h2>Full time</h2>\n<p class=\"score\">{{score}}</p>\n<p>Hi {{first_name}}, the result for {{team}}'s match on {{date}} has been published.</p>\n{{button:See the standings|{{site_url}}/standings}}"],
+    ["announcement", "General announcement", "custom", "Announcement from {{site_name}}", "<h2>Announcement</h2>\n<p>Dear {{first_name}},</p>\n<p>Write your message here.</p>\n<p>Regards,<br>{{site_name}}</p>"],
+    ["newsletter", "Newsletter", "custom", "{{site_name}} news", "<h2>This week in the {{site_name}}</h2>\n<p>Hi {{first_name}},</p>\n<h3>Headlines</h3>\n<p>Add your stories here.</p>\n{{button:Visit the website|{{site_url}}}}"],
+    ["meeting_notice", "Meeting notice", "custom", "Meeting notice: {{site_name}}", "<h2>Meeting notice</h2>\n<p>Dear {{first_name}},</p>\n<p>You are invited to a meeting.</p>\n<table class=\"kv\"><tr><td>Date</td><td>…</td></tr><tr><td>Venue</td><td>…</td></tr></table>"]
+  ];
+  var EC_USERS = [["Demo Admin", "demo@example.com", "admin", null], ["Grace Wanjiru", "grace@example.com", "admin", null]].concat(teams.map(function (t, i) { return [["Coach", "Manager"][i % 2] + " " + t.name.split(" ")[0], "staff" + t.id + "@example.com", "team_manager", t.id]; }))
+    .concat([["Ref. Otieno", "ref1@example.com", "official", null], ["Ref. Kamau", "ref2@example.com", "official", null]]);
+  function ecState() {
+    var st = null; try { st = JSON.parse(localStorage.getItem(EC_KEY) || "null"); } catch (e) {}
+    if (!st) st = { settings: { enabled: false, transport: "smtp", from_email: "", from_name: "Western Conference", reply_to: "", smtp_host: "", smtp_port: 587, smtp_secure: "tls", smtp_user: "", smtp_pass_set: false,
+        site_url: "https://westcnl.com", admin_url: "https://admin.westcnl.com", batch_size: 20, footer_text: "Western Conference · Kisumu, Kenya · info@westcnl.com",
+        automations: { account_created: { enabled: true, template: "account_created" }, email_verify: { enabled: true, template: "login_code" }, new_device: { enabled: true, template: "new_device", mode: "alert" },
+          password_reset: { enabled: true, template: "password_reset" }, password_changed: { enabled: true, template: "password_changed" }, fixture_reminder: { enabled: false, template: "fixture_reminder", hours_before: 24 },
+          result_published: { enabled: false, template: "result_published" } }, cron_url: "https://admin.westcnl.com/api/email_center.php?action=cron&key=(shown on the live site)" },
+      templates: EC_TPL.map(function (t, i) { return { id: i + 1, slug: t[0], name: t[1], category: t[2], subject: t[3], body: t[4], is_system: t[2] === "automation" ? 1 : 0 }; }), log: [], nextId: 100 };
+    return st;
+  }
+  function ecSave(st) { try { localStorage.setItem(EC_KEY, JSON.stringify(st)); } catch (e) {} }
+  function ecEsc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function ecRender(st, subject, body, vars, unsub) {
+    var N = "#0a1f44", G = "#c9a227", site = "Western Conference";
+    try { var b = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); if (b && b.branding && b.branding.site_name) site = b.branding.site_name; } catch (e) {}
+    var V = { site_name: site, site_url: st.settings.site_url, login_url: st.settings.admin_url + "/login", year: "2026", time: new Date().toLocaleString() };
+    for (var k in vars) V[k] = vars[k];
+    function fill(t, html) { return t.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, function (m, k) { k = k.toLowerCase(); return k === "code_box" ? m : (V[k] != null ? (html ? ecEsc(V[k]) : V[k]) : ""); }); }
+    var subj = fill(subject || "", false);
+    var b2 = fill((body || "").replace(/<script[\s\S]*?<\/script>/gi, ""), true)
+      .replace("{{code_box}}", '<div style="margin:16px 0;text-align:center"><span style="display:inline-block;background:' + N + ';color:' + G + ';font-size:30px;font-weight:700;letter-spacing:8px;padding:14px 26px;border:2px solid ' + G + ';border-radius:8px;font-family:Courier New,monospace">' + ecEsc(V.code || "") + '</span></div>')
+      .replace(/\{\{button:([^|}]+)\|([^}]*)\}\}/g, function (m, l, u) { return /^(https?:|mailto:)/i.test(u) ? '<div style="margin:20px 0;text-align:center"><a href="' + u + '" style="display:inline-block;background:' + N + ';color:' + G + ';text-decoration:none;font-weight:700;padding:12px 26px;border:2px solid ' + G + ';border-radius:6px">' + l + '</a></div>' : ""; });
+    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#eef1f6}a{color:' + N + '}h2{color:' + N + ';font-size:22px;margin:0 0 12px}h3{color:' + N + ';font-size:16px;margin:18px 0 6px}p,li{font-size:15px;line-height:1.6;color:#1f2937}.muted{color:#6b7280;font-size:13px}.score{font-size:24px;font-weight:700;color:' + N + ';text-align:center}table.kv{border-collapse:collapse;width:100%;margin:8px 0}table.kv td{border:1px solid #e5d9a8;padding:8px 10px;font-size:14px}table.kv td:first-child{background:#fbf7e9;color:' + N + ';font-weight:600;width:35%}</style></head><body>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f6;padding:24px 0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border:2px solid ' + G + ';border-radius:10px;overflow:hidden;font-family:Arial,Helvetica,sans-serif">' +
+      '<tr><td style="background:' + N + ';padding:22px 24px;text-align:center;border-bottom:4px solid ' + G + '"><img src="' + DEMO_LOGO + '" alt="" height="56" style="height:56px;display:block;margin:0 auto 10px;background:#fff;padding:4px;border:2px solid ' + G + ';border-radius:8px"><div style="color:' + G + ';font-size:20px;font-weight:700">' + ecEsc(site) + '</div></td></tr>' +
+      '<tr><td style="padding:28px 28px 20px">' + b2 + '</td></tr><tr><td style="background:' + N + ';color:#d6dbe6;font-size:12px;line-height:1.6;padding:16px 24px;text-align:center;border-top:3px solid ' + G + '">' + ecEsc(st.settings.footer_text || site) + (unsub ? '<br><a href="#" style="color:' + G + '">Unsubscribe from these emails</a>' : "") + '</td></tr></table></td></tr></table></body></html>';
+    return { subject: subj, html: html };
+  }
+  function ecRecipients(b) {
+    var out = {}, gs = b.groups || [];
+    EC_USERS.forEach(function (u) {
+      var hit = gs.indexOf("all_users") >= 0 || gs.indexOf("role:" + u[2]) >= 0 || (u[3] && (gs.indexOf("team_staff") >= 0 || gs.indexOf("team:" + u[3]) >= 0));
+      if (hit) out[u[1]] = { email: u[1], name: u[0] };
+    });
+    String(b.emails || "").split(/[\s,;]+/).forEach(function (e) { if (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e)) out[e.toLowerCase()] = { email: e.toLowerCase(), name: "" }; });
+    return Object.keys(out).map(function (k) { return out[k]; });
+  }
+  function emailCenter(act, init) {
+    var st = ecState(), b = {}; try { b = JSON.parse((init && init.body) || "{}"); } catch (e) {}
+    switch (act) {
+      case "overview":
+        var roles = {}; EC_USERS.forEach(function (x) { roles[x[2]] = (roles[x[2]] || 0) + 1; });
+        var stats = { sent: st.log.filter(function (l) { return l.status === "sent"; }).length };
+        return { success: true, data: { settings: st.settings, brand: { site_name: "Western Conference", short_name: "WCNL", logo_url: DEMO_LOGO }, stats: stats, roles: roles, teams: teams.map(function (t) { return { id: t.id, name: t.name }; }), player_emails: false, queued: 0, templates: st.templates } };
+      case "save_settings":
+        var keep = st.settings.smtp_pass_set; for (var k in b) if (k !== "smtp_pass" && k !== "smtp_pass_clear") st.settings[k] = b[k];
+        st.settings.smtp_pass_set = b.smtp_pass_clear ? false : (keep || !!b.smtp_pass); ecSave(st); return { success: true, data: st.settings, message: "Saved" };
+      case "save_template":
+        if (!b.name || !b.subject || !b.body) return { success: false, message: "Name, subject and message are required" };
+        var t = st.templates.filter(function (x) { return x.id === b.id; })[0];
+        if (t) { t.name = b.name; t.subject = b.subject; t.body = b.body; } else { t = { id: st.nextId++, slug: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name: b.name, category: "custom", subject: b.subject, body: b.body, is_system: 0 }; st.templates.push(t); }
+        ecSave(st); return { success: true, id: t.id, message: "Template saved" };
+      case "delete_template": st.templates = st.templates.filter(function (x) { return x.id !== b.id || x.is_system; }); ecSave(st); return { success: true };
+      case "reset_template":
+        var o = EC_TPL.filter(function (x) { return x[0] === b.slug; })[0], tt = st.templates.filter(function (x) { return x.slug === b.slug; })[0];
+        if (o && tt) { tt.name = o[1]; tt.subject = o[3]; tt.body = o[4]; ecSave(st); } return { success: true };
+      case "preview":
+        var r = ecRender(st, b.subject, b.body, { name: "Jane Achieng", first_name: "Jane", email: "jane@example.com", username: "jane.achieng", team: "Rapudo Saints", code: "482913", device: "Chrome on Windows", ip: "197.248.0.10", fixture: "Rapudo Saints vs Kisumu Stars", date: "Sat 19 Dec 2026", kickoff: "15:00", venue: "Moi Stadium", score: "Rapudo Saints 2 – 1 Kisumu Stars" }, b.bulk);
+        return { success: true, subject: r.subject, html: r.html };
+      case "recipients": var rl = ecRecipients(b); return { success: true, count: rl.length, sample: rl.slice(0, 50) };
+      case "send":
+        if (!st.settings.enabled) return { success: false, message: "Turn on email sending in Settings first." };
+        var list = ecRecipients(b); if (!list.length) return { success: false, message: "No valid recipients" };
+        var bid = "demo" + Date.now(), kind = list.length > 1 || (b.groups || []).length ? "bulk" : "single";
+        list.forEach(function (x) { st.log.unshift({ id: st.nextId++, batch_id: bid, kind: kind, to_email: x.email, to_name: x.name, subject: ecRender(st, b.subject, "", { first_name: (x.name || "there").split(" ")[0] }).subject, status: "sent", error: null, created_at: new Date().toISOString().replace("T", " "), sent_at: new Date().toISOString().replace("T", " ") }); });
+        st.log = st.log.slice(0, 500); ecSave(st);
+        return kind === "single" ? { success: true, sent: 1, message: "Demo: email to " + list[0].email + " recorded (not really sent)." } : { success: true, batch_id: bid, queued: list.length, message: list.length + " emails queued" };
+      case "process": return { success: true, data: { sent: ecRecipients(b).length || st.log.filter(function (l) { return l.batch_id === b.batch_id; }).length, failed: 0, remaining: 0 } };
+      case "cancel": return { success: true, cancelled: 0 };
+      case "test": return /@/.test(b.to || "") ? { success: true, message: "Demo: a test email to " + b.to + " would be sent now. (The demo doesn't send real emails.)" } : { success: false, message: "Enter a valid email address" };
+      case "log": return { success: true, data: st.log.slice(0, 50), total: st.log.length, page: 1 };
+      case "run_scheduled": return { success: true, data: { reminders: 0, results: 0 } };
+    }
+    return { success: false, message: "Unknown action" };
+  }
   function route(url, init) {
     var u = new URL(url, location.href), file = u.pathname.split("/").pop(), q = u.searchParams, act = q.get("action") || "list";
     var slug = q.get("slug"), id = +(q.get("id") || 0);
     switch (file) {
       case "auth.php":
         var user = { id: 1, username: "demo", email: "demo@example.com", full_name: "Demo Admin", role: "admin", access_role_key: "admin", allowed_sections: [], team_id: null, team_name: null };
+        if (act === "forgot-password") return { success: true, message: "If that account exists and has an email address, a reset code is on its way." };
+        if (act === "reset-password") { var rb = {}; try { rb = JSON.parse(init.body); } catch (e) {} return /^\d{6}$/.test(rb.code || "") ? { success: true, message: "Password updated. You can sign in now. (Demo: nothing was changed.)" } : { success: false, message: "That code is wrong or has expired. (Demo: any 6 digits work.)" }; }
         return act === "login" ? { success: true, user: user, token: "ZGVtbw==" } : { success: true, data: user, user: user, valid: true };
       case "teams.php":
         if (slug) return { success: true, data: teams.filter(function (t) { return t.slug === slug; })[0] || teams[0] };
@@ -126,6 +220,7 @@
           homeStats: tstats(mf.home_team_id), awayStats: tstats(mf.away_team_id),
           headToHead: fixtures.filter(function (f) { return f.id !== mf.id && f.status === "completed" && pair.indexOf(f.home_team_id) >= 0 && pair.indexOf(f.away_team_id) >= 0; })
             .map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
+      case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);
       case "settings.php":
         var sv = null; try { sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (e) {}
         return { success: true, data: { league_name: (sv && sv.branding && sv.branding.site_name) || "Western Conference", league_tagline: "Where champions rise", season: "2026", logo_url: "", primary_color: "#4169E1", secondary_color: "#FFDF00", colors: [], social_links: [], contact_info: [] } };
@@ -138,7 +233,8 @@
                  { question: "How much are tickets?", answer: "Entry to league matches is free unless the home club announces otherwise.", keywords: "ticket, tickets, entry, price, cost" }] } };
         if (!ex.match) ex.match = { half_minutes: 45, halves: 2, break_minutes: 15, countdown_minutes: 30, show_predictions: true, utc_offset: 3 };
         if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
-        return { success: true, data: q.has("public") ? { branding: ex.branding } : ex };
+        if (q.has("public")) { var pb = {}; for (var bk in ex.branding) pb[bk] = ex.branding[bk]; pb.logo_url = DEMO_LOGO; return { success: true, data: { branding: pb } }; }
+        return { success: true, data: ex };
       default: return { success: true, data: [] };
     }
   }

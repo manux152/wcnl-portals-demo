@@ -400,6 +400,118 @@
   function ptSave(tid, f) { var st = ptState(), t = st.teams[tid] || (st.teams[tid] = {}); ["allow_theme", "theme", "footer", "mvp"].forEach(function (k) { if (k in f) t[k] = f[k]; });
     if (t.mvp) Object.keys(t.mvp).forEach(function (k) { var pk = t.mvp[k]; if (!pk || !players.some(function (p) { return p.id === +pk.player_id && p.team_id === tid; })) delete t.mvp[k]; });
     try { localStorage.setItem(PT_KEY, JSON.stringify(st)); } catch (e) { return null; } return ptGet(tid); }
+
+  /* ---- Fan MVP voting (demo: votes kept in this browser, seeded with sample fan votes) ---- */
+  var FV_DEF = { enabled: true, title: "Fan MVP", intro: "Your vote, your hero. Pick the player who made the difference.", monthly: true, season: true, potm: true,
+    potm_hours: 168, results: "after_vote", shortlist_size: 8, season_nominees: [], season_closes: "", season_label: "", ip_limit: 8 };
+  function fvCfg() { var c = null; try { c = JSON.parse(localStorage.getItem("wcnl:demoFanvote") || "null"); } catch (e) {} return Object.assign({}, FV_DEF, c || {}); }
+  function fvStore() { var s = null; try { s = JSON.parse(localStorage.getItem("wcnl:demoVotes") || "null"); } catch (e) {} return s && s.v === 1 ? s : { v: 1, votes: {}, mine: {}, reset: {} }; }
+  function fvSave(s) { try { localStorage.setItem("wcnl:demoVotes", JSON.stringify(s)); } catch (e) {} }
+  function fvP(p) { var tm = teams[p.team_id - 1]; return { id: p.id, name: p.name, teamId: p.team_id, team: p.team, teamLogo: tm ? tm.logo || "" : "", photo: p.photo || "", position: p.position, number: p.number, goals: p.goals, assists: p.assists }; }
+  function fvSeed(key, id) { var h = 0, s = key + ":" + id; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+  function fvYm(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+  function fvRank(list, n) { return list.filter(function (p) { return p.score > 0; }).sort(function (a, b) { return b.score - a.score || b.goals - a.goals || (a.name < b.name ? -1 : 1); }).slice(0, n); }
+  function fvMonth(cfg, ym, current) {
+    var st = {}, from = ym + "-01";
+    fixtures.forEach(function (f) { if (f.status !== "completed" || String(f.date).slice(0, 7) !== ym) return; mockEvents(f).goals.forEach(function (g) {
+      if (g.playerId) (st[g.playerId] = st[g.playerId] || { g: 0, a: 0 }).g++; if (g.assistId) (st[g.assistId] = st[g.assistId] || { g: 0, a: 0 }).a++; }); });
+    var list = players.map(function (p) { var x = st[p.id] || { g: 0, a: 0 }; return Object.assign(fvP(p), { periodGoals: x.g, periodAssists: x.a, score: x.g * 2 + x.a }); }), basis = "month";
+    var noms = fvRank(list, cfg.shortlist_size);
+    if (noms.length < 3) { noms = fvRank(players.map(function (p) { return Object.assign(fvP(p), { periodGoals: null, periodAssists: null, score: p.goals * 2 + p.assists }); }), cfg.shortlist_size); basis = "season"; }
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7), close = new Date(y, m, 1, 0, 0, 0) - 1000;
+    return { key: "month-" + ym, type: "month", title: "Player of the Month", subtitle: new Date(y, m - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" }), basis: basis,
+      closesAt: new Date(close).toISOString(), open: current && Date.now() <= close, nominees: noms.map(function (n) { delete n.score; return n; }) };
+  }
+  function fvSeason(cfg) {
+    var ids = (cfg.season_nominees || []).map(Number).filter(function (id) { return players.some(function (p) { return p.id === id; }); }), noms, basis;
+    if (ids.length) { noms = ids.map(function (id) { return fvP(players.filter(function (p) { return p.id === id; })[0]); }); basis = "chosen"; }
+    else { noms = fvRank(players.map(function (p) { return Object.assign(fvP(p), { score: p.goals * 2 + p.assists }); }), cfg.shortlist_size).map(function (n) { delete n.score; return n; }); basis = "season"; }
+    var close = cfg.season_closes ? new Date(String(cfg.season_closes).replace(" ", "T")).getTime() : null, yr = cfg.season_label || String(new Date().getFullYear());
+    return { key: "season-" + String(yr).replace(/[^0-9A-Za-z-]/g, ""), type: "season", title: "Season Fan MVP", subtitle: yr + " season", basis: basis, closesAt: close ? new Date(close).toISOString() : null, open: !close || Date.now() <= close, nominees: noms };
+  }
+  function fvMatch(cfg, f) {
+    var c = {}; mockEvents(f).goals.forEach(function (g) { if (g.playerId) (c[g.playerId] = c[g.playerId] || { g: 0, a: 0 }).g++; if (g.assistId) (c[g.assistId] = c[g.assistId] || { g: 0, a: 0 }).a++; });
+    var noms = players.filter(function (p) { return p.team_id === f.home_team_id || p.team_id === f.away_team_id; }).map(function (p) { var x = c[p.id] || { g: 0, a: 0 };
+      return Object.assign(fvP(p), { side: p.team_id === f.home_team_id ? "home" : "away", matchGoals: x.g, matchAssists: x.a }); })
+      .sort(function (a, b) { return (b.matchGoals * 2 + b.matchAssists) - (a.matchGoals * 2 + a.matchAssists) || (a.side < b.side ? -1 : a.side > b.side ? 1 : a.name < b.name ? -1 : 1); });
+    var kick = new Date(f.date + "T" + (f.time || "15:00")).getTime(), close = kick + 2 * 36e5 + cfg.potm_hours * 36e5;
+    return { key: "match-" + f.id, type: "match", title: "Player of the Match", subtitle: f.homeTeam.name + " " + f.homeScore + "–" + f.awayScore + " " + f.awayTeam.name, fixtureId: f.id, date: f.date,
+      home: f.homeTeam.name, away: f.awayTeam.name, homeLogo: f.homeTeam.logo || "", awayLogo: f.awayTeam.logo || "", homeScore: f.homeScore, awayScore: f.awayScore, competition: f.division || "",
+      closesAt: new Date(close).toISOString(), open: Date.now() <= close, nominees: noms };
+  }
+  function fvCounts(s, r) {
+    var o = {}; if (!s.reset[r.key]) r.nominees.forEach(function (n, i) { var base = r.type === "match" ? 40 : r.type === "season" ? 260 : 160, sd = fvSeed(r.key, n.id); o[n.id] = Math.max(0, Math.round(base / (i + 1.4) + sd % (base / 3))); });
+    var v = s.votes[r.key] || {}; Object.keys(v).forEach(function (k) { o[k] = (o[k] || 0) + v[k]; }); return o;
+  }
+  function fvFinish(s, r, cfg, admin) {
+    var counts = fvCounts(s, r), total = 0; Object.keys(counts).forEach(function (k) { total += counts[k]; });
+    var mine = admin ? null : (s.mine[r.key] != null ? s.mine[r.key] : null), show = admin || cfg.results === "live" || (cfg.results === "after_vote" && mine != null) || !r.open;
+    r.total = total; r.myVote = mine; r.showResults = show;
+    if (show) { r.nominees.forEach(function (n) { n.votes = counts[n.id] || 0; n.pct = total ? Math.round(1000 * n.votes / total) / 10 : 0; });
+      var lead = r.nominees.slice().sort(function (a, b) { return b.votes - a.votes; })[0]; r.leader = lead && lead.votes ? lead.id : null; }
+    return r;
+  }
+  function fvRecent() { return fixtures.filter(function (f) { return f.status === "completed" && f.homeScore != null; }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id; }); }
+  function fanVote(act, init, q) {
+    var cfg = fvCfg(), s = fvStore(), pub = { enabled: cfg.enabled, title: cfg.title, intro: cfg.intro, results: cfg.results, potm: cfg.potm };
+    if (act === "current" || act === "list") {
+      var rounds = [];
+      if (cfg.enabled && cfg.monthly) rounds.push(fvFinish(s, fvMonth(cfg, fvYm(new Date()), true), cfg));
+      if (cfg.enabled && cfg.season) rounds.push(fvFinish(s, fvSeason(cfg), cfg));
+      var matches = [];
+      if (cfg.enabled && cfg.potm) fvRecent().slice(0, 40).forEach(function (f) { if (matches.length >= 9) return; var r = fvMatch(cfg, f); if (!r.open) return; r = fvFinish(s, r, cfg); r.nominees = r.nominees.slice(0, 3); matches.push(r); });
+      var hall = [1, 2, 3, 4].map(function (k) { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); var ym = fvYm(d), r = fvMonth(cfg, ym, false);
+        r = fvFinish(s, r, cfg, true); var w = r.nominees.slice().sort(function (a, b) { return b.votes - a.votes; })[0]; if (!w || !r.total) return null;
+        return { key: r.key, title: "Player of the Month", subtitle: r.subtitle, winner: w, votes: w.votes, total: r.total, pct: Math.round(100 * w.votes / r.total) }; }).filter(Boolean);
+      return { success: true, data: { settings: pub, rounds: rounds, matches: matches, hall: hall, now: new Date().toISOString() } };
+    }
+    if (act === "match") {
+      var f = fixtures.filter(function (x) { return x.id === +(q.get("id") || 0); })[0];
+      if (!f) return { success: false, message: "Match not found", _status: 404 };
+      if (f.status !== "completed") return { success: false, message: "Voting opens at full time.", _status: 409 };
+      return { success: true, data: { settings: pub, round: fvFinish(s, fvMatch(cfg, f), cfg) } };
+    }
+    if (act === "vote") {
+      var b = bodyOf(init), key = String(b.round || ""), r;
+      if (/^month-/.test(key)) r = fvMonth(cfg, key.slice(6), key.slice(6) === fvYm(new Date()));
+      else if (/^season-/.test(key)) r = fvSeason(cfg);
+      else if (/^match-/.test(key)) { var mf = fixtures.filter(function (x) { return x.id === +key.slice(6); })[0]; if (mf) r = fvMatch(cfg, mf); }
+      if (!r || r.key !== key || !r.open) return { success: false, message: "This vote has closed.", _status: 409 };
+      if (!r.nominees.some(function (n) { return n.id === +b.player_id; })) return { success: false, message: "That player is not on the shortlist.", _status: 400 };
+      if (s.mine[key] != null) return { success: false, message: "You've already voted in this poll.", data: fvFinish(s, r, cfg), _status: 409 };
+      s.mine[key] = +b.player_id; s.votes[key] = s.votes[key] || {}; s.votes[key][b.player_id] = (s.votes[key][b.player_id] || 0) + 1; fvSave(s);
+      return { success: true, data: fvFinish(s, r, cfg) };
+    }
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
+  function fanVoteAdmin(act, init, q) {
+    var cfg = fvCfg(), s = fvStore();
+    if (act === "overview" || act === "list") {
+      var open = [fvFinish(s, fvMonth(cfg, fvYm(new Date()), true), cfg, true), fvFinish(s, fvSeason(cfg), cfg, true)];
+      var polls = open.map(function (r) { return { key: r.key, label: r.title + " · " + r.subtitle, votes: r.total, lastVote: new Date().toISOString() }; });
+      fvRecent().slice(0, 6).forEach(function (f) { var r = fvFinish(s, fvMatch(cfg, f), cfg, true); polls.push({ key: r.key, label: "Player of the Match · " + r.subtitle, votes: r.total, lastVote: f.date }); });
+      return { success: true, data: { settings: cfg, open: open, polls: polls } };
+    }
+    if (act === "round") {
+      var key = String(q.get("key") || ""), r;
+      if (/^month-/.test(key)) r = fvMonth(cfg, key.slice(6), key.slice(6) === fvYm(new Date())); else if (/^season-/.test(key)) r = fvSeason(cfg);
+      else { var mf = fixtures.filter(function (x) { return x.id === +key.slice(6); })[0]; if (mf) r = fvMatch(cfg, mf); }
+      if (!r) return { success: false, message: "Unknown poll", _status: 400 };
+      r = fvFinish(s, r, cfg, true); r.nominees.sort(function (a, b) { return b.votes - a.votes; }); return { success: true, data: r };
+    }
+    if (act === "players") return { success: true, data: players.map(function (p) { return { id: p.id, name: p.name, team: p.team, goals: p.goals, assists: p.assists }; }).sort(function (a, b) { return a.name.localeCompare(b.name); }) };
+    var b = bodyOf(init);
+    if (act === "settings") {
+      var v = { enabled: !!b.enabled, title: String(b.title || "").trim().slice(0, 40) || "Fan MVP", intro: String(b.intro || "").trim().slice(0, 200), monthly: !!b.monthly, season: !!b.season, potm: !!b.potm,
+        potm_hours: Math.max(6, Math.min(336, +b.potm_hours || 168)), results: ["live", "after_vote", "after_close"].indexOf(b.results) >= 0 ? b.results : "after_vote",
+        shortlist_size: Math.max(3, Math.min(12, +b.shortlist_size || 8)), season_nominees: (b.season_nominees || []).map(Number).filter(Boolean).slice(0, 12),
+        season_closes: b.season_closes || "", season_label: String(b.season_label || "").slice(0, 20), ip_limit: Math.max(1, Math.min(50, +b.ip_limit || 8)) };
+      try { localStorage.setItem("wcnl:demoFanvote", JSON.stringify(v)); } catch (e) {}
+      return { success: true, data: v, message: "Saved" };
+    }
+    if (act === "reset") { var k = String(b.round || ""); s.reset[k] = 1; delete s.votes[k]; delete s.mine[k]; fvSave(s); return { success: true, data: { deleted: 1 } }; }
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
   function demoExtras() { var e = null; try { e = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (x) {} return e || {}; }
   function demoMedia() { return demoExtras().media || { fit: "contain", banners: "cover", hover_zoom: false }; }
   function demoFooter() { return demoExtras().footer || { enabled: true, image: DEMO_LOGO, title: "Western Conference", motto: "One league. One community.", vision: "Growing football across the west, from grassroots to the top flight, with fair play at the heart of every match.", layout: "left" }; }
@@ -582,7 +694,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -687,6 +799,8 @@
       case "news.php": return publicNews(q);
       case "pages.php": return publicPages(q);
       case "wcnl_editor.php": return editorApi(act, init, q);
+      case "fan_vote.php": return fanVote(q.get("action") || "current", init, q);
+      case "fan_vote_admin.php": return fanVoteAdmin(q.get("action") || "overview", init, q);
       case "competitions.php": return { success: true, data: DIVS.map(function (d) { return { id: 10 + d.id, name: d.name + " 2026", type: "league", status: "active", season: "2026", teams_count: d.size, division: d.name, level: d.level }; })
         .concat([{ id: 2, name: CUP, type: "cup", status: "active", season: "2026", teams_count: 6 }], RR.map(function (c) { return { id: c.id, name: c.name, type: c.type, status: c.id === 3 ? "active" : "completed", season: c.id === 3 ? "2026" : "2025", teams_count: c.id === 3 ? 16 : 8 }; })) };
       case "road_to_final.php":

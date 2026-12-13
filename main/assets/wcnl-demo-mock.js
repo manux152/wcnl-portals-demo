@@ -50,7 +50,7 @@
       ["Patrick Odhiambo", "Ian Maina", "Joseph Rotich", "Mark Achieng"], ["Daniel Mbugua", "Stephen Okoth", "Paul Chege", "Henry Barasa"], ["Peter Kiprono", "John Omondi", "Martin Gitau", "Duncan Were"]][t.id - 1];
     NAMES.forEach(function (n, j) {
       players.push({ id: t.id * 10 + j, name: n, first_name: n.split(" ")[0], last_name: n.split(" ")[1], team: t.name, team_name: t.name, team_id: t.id, teamName: t.name,
-        position: ["Goalkeeper", "Defender", "Midfielder", "Forward"][j], jersey_number: [1, 4, 8, 9][j], number: [1, 4, 8, 9][j], age: 19 + j + (t.id % 4), goals: j ? (j * 3 + t.id * 2) % 11 : 0, assists: j, status: "active", photo: "" });
+        position: ["Goalkeeper", "Defender", "Midfielder", "Forward"][j], jersey_number: [1, 4, 8, 9][j], number: [1, 4, 8, 9][j], age: 19 + j + (t.id % 4), goals: j ? (j * 3 + t.id * 2) % 11 : 0, assists: j ? (j * 2 + t.id * 3) % 9 : 0, status: "active", photo: "" });
     });
   });
   var news = [{ id: 1, title: "Matchday preview: title race heats up", slug: "matchday-preview", excerpt: "Sample news article for the demo.", content: "<p>Sample news article for the demo.</p>",
@@ -285,6 +285,7 @@
       case "standings.php": case "league_standings.php": case "league_table.php":
         return { success: true, data: standings, type: "league" };
       case "players.php":
+        if (q.get("type") === "top_assists") return { success: true, data: players.slice().sort(function (a, b) { return b.assists - a.assists; }).slice(0, +(q.get("limit") || 10)).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, teamLogo: "", position: p.position, goals: p.goals, assists: p.assists, appearances: 8 }; }) };
         if (q.get("type") === "top_scorers") return { success: true, data: players.slice().sort(function (a, b) { return b.goals - a.goals; }).slice(0, +(q.get("limit") || 10)).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, teamLogo: "", position: p.position, goals: p.goals, assists: p.assists, appearances: 8 }; }) };
         return { success: true, data: q.get("team_id") ? players.filter(function (p) { return p.team_id === +q.get("team_id"); }) : players };
       case "news.php": return { success: true, data: id ? news[0] : news };
@@ -337,7 +338,7 @@
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);
       case "settings.php":
         var sv = null; try { sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (e) {}
-        return { success: true, data: { league_name: (sv && sv.branding && sv.branding.site_name) || "Western Conference", league_tagline: "Where champions rise", season: "2026", logo_url: "", primary_color: "#4169E1", secondary_color: "#FFDF00", colors: [], social_links: [], contact_info: [] } };
+        return { success: true, data: { league_name: (sv && sv.branding && sv.branding.site_name) || "Western Conference", league_tagline: "Where champions rise", season: "2026", logo_url: DEMO_LOGO, primary_color: "#4169E1", secondary_color: "#FFDF00", colors: [], social_links: [], contact_info: [] } };
       case "site_extras.php":
         var saved = null; try { saved = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (e) {}
         var ex = saved || { branding: { site_name: "Western Conference", short_name: "WCNL" }, assistant: { enabled: true, name: "Conference Assistant",

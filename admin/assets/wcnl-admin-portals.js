@@ -1,9 +1,9 @@
 /*!
  * WCNL admin "Team Portals" page (added 2026-12-13).
- *  - Per team: allow / block the team from setting its own colour theme
- *  - Admin can edit any team's colours and footer band (image, heading, motto, vision)
- *  - Links to the team's portal and its team login page (/<slug>/manage)
- * Saved through api/portal_admin.php with the logged-in admin's token.
+ *  - Admins: every team, plus the "allow own colours" switch per team
+ *  - Users whose custom role includes "Team Portal (own team)": only the team assigned to them;
+ *    footer always, colours only when an admin has allowed it
+ * Saved through api/portal_admin.php with the logged-in user's token.
  */
 (function () {
   var API = "/api/portal_admin.php";
@@ -38,17 +38,22 @@
   function render(root) {
     root.innerHTML = "";
     root.appendChild(el("div", { class: "wa-top" }, [el("h1", { text: "Team Portals" }),
-      el("p", { class: "wa-muted", text: "Choose which teams may set their own colours, and edit any team's portal colours and footer. Team managers and coaches sign in at their portal's /manage page to edit their footer (and colours, if allowed)." })]));
+      el("p", { class: "wa-muted wp-intro", text: "Edit each team portal's footer and colours, and choose which teams may use their own colours. To let a team manager edit their own team's portal, give their custom role the “Team Portal (own team)” permission in Users and assign their team." })]));
     var search = el("input", { type: "text", placeholder: "Search teams…", class: "wp-search" });
     var list = el("div", { class: "wp-list" }, [el("p", { class: "wa-muted", text: "Loading teams…" })]);
     root.appendChild(search); root.appendChild(list);
     call("teams").then(function (teams) {
+      if (teams.length && !teams[0].can_grant) {
+        var intro = root.querySelector(".wp-intro"); if (intro) intro.textContent = "Edit your team portal's footer, and its colours when the league admin has allowed it.";
+        search.style.display = "none";
+      }
       function draw() {
         var q = search.value.trim().toLowerCase();
         list.innerHTML = "";
         var shown = teams.filter(function (t) { return !q || t.name.toLowerCase().indexOf(q) >= 0; });
         if (!shown.length) list.appendChild(el("p", { class: "wa-muted", text: teams.length ? "No team matches your search." : "No teams yet." }));
         shown.forEach(function (t) { list.appendChild(teamCard(t)); });
+        if (shown.length === 1 && !shown[0].can_grant) { var c = list.firstChild; if (c && c.__open) c.__open(); }
       }
       search.addEventListener("input", draw); draw();
     }).catch(function (e) {
@@ -71,11 +76,12 @@
       }).catch(function (e) { allow.checked = !allow.checked; status.textContent = e.message; status.className = "wa-status wa-err"; });
     });
     var logo = t.logo ? el("img", { src: media(t.logo), alt: "", class: "wp-logo" }) : el("span", { class: "wp-logo wp-ph", text: (t.name || "?").charAt(0) });
+    var editBtn = el("button", { type: "button", class: "wa-btn", text: "Edit", onclick: function () { open = !open; if (open) { if (!body.firstChild) build(); body.removeAttribute("hidden"); editBtn.textContent = "Close"; } else { body.setAttribute("hidden", ""); editBtn.textContent = "Edit"; } } });
     var head = el("div", { class: "wp-head" }, [logo,
       el("div", { class: "wp-name" }, [el("strong", { text: t.name }), el("a", { href: portal(t), target: "_blank", rel: "noopener", text: portal(t).replace(/^https?:\/\//, "") })]),
       badge,
-      el("label", { class: "wa-switch" }, [allow, el("span", { text: "Allow this team to set its own colours" })]),
-      el("button", { type: "button", class: "wa-btn", text: "Edit", onclick: function () { open = !open; if (open) { if (!body.firstChild) build(); body.removeAttribute("hidden"); this.textContent = "Close"; } else { body.setAttribute("hidden", ""); this.textContent = "Edit"; } } })
+      t.can_grant ? el("label", { class: "wa-switch" }, [allow, el("span", { text: "Allow this team to set its own colours" })]) : null,
+      editBtn
     ]);
 
     function build() {
@@ -110,13 +116,17 @@
       var save = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save " + t.name, onclick: function () {
         save.disabled = true; st.textContent = "Saving…"; st.className = "wa-status";
         var footer = { enabled: fEn.checked, image: ft.image, title: fTitle.value.trim(), motto: fMotto.value.trim(), vision: fVision.value.trim(), layout: fLayout.value };
-        call("save_team", { team_id: t.id, theme: th, footer: footer }).then(function (d) {
-          t.theme = d.theme; t.footer = d.footer; st.textContent = "Saved." + (t.allow_theme ? "" : " Colours are stored but only shown once the team is allowed custom colours."); st.className = "wa-status wa-ok";
+        var payload = { team_id: t.id, footer: footer }; if (t.can_grant || t.allow_theme) payload.theme = th;
+        call("save_team", payload).then(function (d) {
+          t.theme = d.theme; t.footer = d.footer; st.textContent = "Saved." + (t.allow_theme || !t.can_grant ? "" : " Colours are stored but only shown once the team is allowed custom colours."); st.className = "wa-status wa-ok";
         }).catch(function (e) { st.textContent = e.message; st.className = "wa-status wa-err"; }).then(function () { save.disabled = false; });
       } });
       paint();
+      var colourCol = (!t.can_grant && !t.allow_theme)
+        ? el("div", { class: "wp-col" }, [el("h3", { text: "Colours" }), el("p", { class: "wp-lock", text: "Colour changes are turned off for this team. Ask the league admin to allow your team to set its own colours." })])
+        : null;
       body.appendChild(el("div", { class: "wp-cols" }, [
-        el("div", { class: "wp-col" }, [el("h3", { text: "Colours" }),
+        colourCol || el("div", { class: "wp-col" }, [el("h3", { text: "Colours" }),
           el("p", { class: "wa-muted", text: "Shown on the team portal only while “Allow this team to set its own colours” is on." }),
           grid, prev,
           el("button", { type: "button", class: "wa-btn wa-ghost", text: "Reset to league colours", onclick: function () { th = Object.assign({}, DEF); Object.keys(inputs).forEach(function (k) { inputs[k].value = th[k]; }); paint(); } })]),
@@ -129,9 +139,11 @@
           field("Heading", fTitle), field("Motto", fMotto), field("Vision / mission", fVision), field("Layout", fLayout)])
       ]));
       body.appendChild(el("div", { class: "wa-actions" }, [save, st,
-        el("a", { class: "wa-btn wa-ghost", href: portal(t) + "/manage", target: "_blank", rel: "noopener", text: "Open team login page" })]));
+        el("a", { class: "wa-btn wa-ghost", href: portal(t), target: "_blank", rel: "noopener", text: "View team portal" })]));
     }
-    return el("section", { class: "wa-card wp-card" }, [head, status, body]);
+    var card = el("section", { class: "wa-card wp-card" }, [head, status, body]);
+    card.__open = function () { if (!open) editBtn.click(); };
+    return card;
   }
 
   var css = [
@@ -143,7 +155,7 @@
     ".wp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}.wp-col{display:grid;gap:12px;align-content:start}",
     ".wp-colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.wp-color{display:flex;align-items:center;gap:8px;font-size:13px}.wp-color input{width:36px;height:30px;border:0;padding:0;background:none;cursor:pointer}",
     ".wp-prev{border:1px solid hsl(var(--border,214 32% 91%));border-radius:10px;overflow:hidden;font-size:13px}.wp-pnav{display:flex;justify-content:space-between;padding:10px 12px}",
-    ".wp-pmain{padding:14px 12px;display:flex;gap:8px;background:#fff}.wp-pbtn{padding:5px 12px;border-radius:6px;font-weight:600}.wp-pfoot{padding:10px 12px}"
+    ".wp-lock{padding:10px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:14px;margin:0}.wp-pmain{padding:14px 12px;display:flex;gap:8px;background:#fff}.wp-pbtn{padding:5px 12px;border-radius:6px;font-weight:600}.wp-pfoot{padding:10px 12px}"
   ].join("");
   var Comp = null;
   window.__wcnlAdminPortalsPage = function (React, J) {

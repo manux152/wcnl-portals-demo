@@ -237,28 +237,22 @@
   function demoMedia() { return demoExtras().media || { fit: "contain", banners: "cover", hover_zoom: false }; }
   function demoFooter() { return demoExtras().footer || { enabled: true, image: DEMO_LOGO, title: "Western Conference", motto: "One league. One community.", vision: "Growing football across the west, from grassroots to the top flight, with fair play at the heart of every match.", layout: "left" }; }
   function bodyOf(init) { try { return JSON.parse((init && init.body) || "{}"); } catch (e) { return {}; } }
-  function teamManage(act, q, init) {
-    var b = bodyOf(init), slug = q.get("slug") || b.slug;
-    if (act === "public") { var t = teams.filter(function (x) { return x.slug === slug; })[0]; if (!t) return { success: false, message: "Team not found", _status: 404 };
-      var p = ptGet(t.id); return { success: true, data: { team_id: t.id, name: t.name, theme: p.allow_theme ? p.theme : {}, footer: p.footer, media: demoMedia() } }; }
-    if (act === "login") { var lt = teams.filter(function (x) { return x.slug === slug; })[0];
-      if (!lt || !b.username || !b.password) return { success: false, message: "Enter your username and password", _status: 400 };
-      return { success: true, token: "demo." + lt.id, user: { name: b.username, role: "team_manager" }, team: { id: lt.id, name: lt.name } }; }
-    var auth = ((init && init.headers && (init.headers.Authorization || init.headers.authorization)) || "").replace(/^Bearer\s+/, "");
-    var tid = +(auth.split(".")[1] || 0); if (!tid) return { success: false, message: "Please sign in again", _status: 401 };
-    if (act === "get") return { success: true, data: ptGet(tid) };
-    if (act === "save") { var cur = ptGet(tid), f = {};
-      if (b.footer) f.footer = b.footer;
-      if (b.theme) { if (!cur.allow_theme) return { success: false, message: "Your league admin has not turned on colour changes for this team yet.", _status: 403 }; f.theme = b.theme; }
-      var sv = ptSave(tid, f); return sv ? { success: true, data: sv, message: "Saved" } : { success: false, message: "Demo storage is full. Try a smaller image." }; }
-    if (act === "upload") return { success: true, id: 0, url: b.image };
-    return { success: false, message: "Unknown action", _status: 400 };
+  function teamPortalPublic(q) {
+    var t = teams.filter(function (x) { return x.slug === q.get("slug") || x.id === +(q.get("team_id") || 0); })[0];
+    if (!t) return { success: false, message: "Team not found", _status: 404 };
+    var p = ptGet(t.id); return { success: true, data: { team_id: t.id, name: t.name, theme: p.allow_theme ? p.theme : {}, footer: p.footer, media: demoMedia() } };
   }
+  function demoUser() { try { return JSON.parse(localStorage.getItem("admin_user") || "null") || {}; } catch (e) { return {}; } }
   function portalAdmin(act, init) {
-    var b = bodyOf(init);
+    var b = bodyOf(init), me = demoUser(), isAdmin = me.role === "admin" || !me.role, own = +(me.team_id || 0);
+    if (!isAdmin && act === "save_team") {
+      if (+b.team_id !== own) return { success: false, message: "You can only edit your own team", _status: 403 };
+      if ("allow_theme" in b) return { success: false, message: "Only an admin can change colour access", _status: 403 };
+      if (b.theme && !ptGet(own).allow_theme) return { success: false, message: "Your league admin has not turned on colour changes for this team yet.", _status: 403 };
+    }
     if (act === "upload") return { success: true, id: 0, url: b.image };
     if (act === "save_team") { var sv = ptSave(+b.team_id, b); return sv ? { success: true, data: sv, message: "Saved" } : { success: false, message: "Demo storage is full. Try a smaller image." }; }
-    return { success: true, data: teams.map(function (t) { var p = ptGet(t.id); return { id: t.id, name: t.name, logo: t.logo, slug: t.slug, team_id: t.id, allow_theme: p.allow_theme, theme: p.theme, footer: p.footer }; }) };
+    return { success: true, data: teams.filter(function (t) { return isAdmin || t.id === own; }).map(function (t) { var p = ptGet(t.id); return { id: t.id, name: t.name, logo: t.logo, slug: t.slug, team_id: t.id, can_grant: isAdmin, allow_theme: p.allow_theme, theme: p.theme, footer: p.footer }; }) };
   }
   function route(url, init) {
     var u = new URL(url, location.href), file = u.pathname.split("/").pop(), q = u.searchParams, act = q.get("action") || "list";
@@ -268,6 +262,8 @@
         var user = { id: 1, username: "demo", email: "demo@example.com", full_name: "Demo Admin", role: "admin", access_role_key: "admin", allowed_sections: [], team_id: null, team_name: null };
         if (act === "forgot-password") return { success: true, message: "If that account exists and has an email address, a reset code is on its way." };
         if (act === "reset-password") { var rb = {}; try { rb = JSON.parse(init.body); } catch (e) {} return /^\d{6}$/.test(rb.code || "") ? { success: true, message: "Password updated. You can sign in now. (Demo: nothing was changed.)" } : { success: false, message: "That code is wrong or has expired. (Demo: any 6 digits work.)" }; }
+        if (act === "login") { var lb = bodyOf(init); if (/manager/i.test(lb.username || "")) user = { id: 7, username: lb.username, email: "manager@example.com", full_name: "Riverside Team Manager", role: "team_manager", access_role_key: "team_manager", role_label: "Team Manager", allowed_sections: ["team_portal"], team_id: 2, team_name: teams[1].name }; }
+        else { var du = demoUser(); if (du && du.role === "team_manager") user = du; }
         return act === "login" ? { success: true, user: user, token: "ZGVtbw==" } : { success: true, data: user, user: user, valid: true };
       case "teams.php":
         if (slug) return { success: true, data: teams.filter(function (t) { return t.slug === slug; })[0] || teams[0] };
@@ -333,7 +329,7 @@
           homeStats: tstats(mf.home_team_id), awayStats: tstats(mf.away_team_id),
           headToHead: fixtures.filter(function (f) { return f.id !== mf.id && f.status === "completed" && pair.indexOf(f.home_team_id) >= 0 && pair.indexOf(f.away_team_id) >= 0; })
             .map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
-      case "team_manage.php": return teamManage(q.get("action") || "public", q, init);
+      case "team_portal.php": return teamPortalPublic(q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init);
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);
       case "settings.php":

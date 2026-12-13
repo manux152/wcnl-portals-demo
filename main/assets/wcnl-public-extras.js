@@ -524,7 +524,7 @@
     ".wxr-me-t{display:grid;gap:4px;flex:1;min-width:0}.wxr-me-t span{font-size:13px;color:#6b7280}",
     ".wxr-rate{display:flex;flex-direction:column;align-items:center;padding:6px 12px;border-radius:10px;background:#0a1f44;color:#e9c84a}.wxr-rate b{font-size:22px;line-height:1}.wxr-rate span{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#fff;opacity:.8}",
     ".wxr-panel{grid-template-columns:minmax(0,1fr)}.wxr-panel>*{min-width:0}.wxr-board{grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)}.wxr-board .wx-link{overflow-wrap:break-word;hyphens:auto}.wxr-mid small{max-width:220px}",
-    "@media(max-width:600px){.wxr-line{grid-template-columns:1fr;gap:6px}.wxr-home{justify-content:flex-end;text-align:left;flex-direction:row-reverse}.wxr-score{justify-self:start}.wxr-mid b{font-size:26px}.wxr-panel{padding:12px 10px;gap:10px}.wxr-board{gap:6px;padding:12px 8px}.wxr-board .wx-link{font-size:13px;line-height:1.25}.wxr-side img,.wxr-side .wcnl-crest,.wxr-side>:first-child{width:40px!important;height:40px!important;min-width:40px!important;font-size:12px!important}.wxr-side>:first-child img{width:100%!important;height:100%!important}.wxr-mid small{max-width:96px;font-size:11px}.wxr-mid span{font-size:10px;letter-spacing:.08em}.wxr-me{flex-wrap:wrap;gap:10px}.wxr-me-t{flex:1 1 150px}.wxr-me-t strong{overflow-wrap:break-word}.wxr-rate{flex-direction:row;gap:8px;margin-left:auto}}",
+    "@media(max-width:600px){.wxr-line{grid-template-columns:1fr;gap:6px;justify-items:center;text-align:center}.wxr-team,.wxr-home{justify-content:center;text-align:center;max-width:100%}.wxr-home{flex-direction:row-reverse}.wxr-score{justify-self:center}.wxr-meta{justify-content:center}.wxr-actions{justify-content:center}.wxr-mid b{font-size:26px}.wxr-panel{padding:12px 10px;gap:10px}.wxr-board{gap:6px;padding:12px 8px}.wxr-board .wx-link{font-size:13px;line-height:1.25}.wxr-side img,.wxr-side .wcnl-crest,.wxr-side>:first-child{width:40px!important;height:40px!important;min-width:40px!important;font-size:12px!important}.wxr-side>:first-child img{width:100%!important;height:100%!important}.wxr-mid small{max-width:96px;font-size:11px}.wxr-mid span{font-size:10px;letter-spacing:.08em}.wxr-me{flex-wrap:wrap;gap:10px}.wxr-me-t{flex:1 1 150px}.wxr-me-t strong{overflow-wrap:break-word}.wxr-rate{flex-direction:row;gap:8px;margin-left:auto}}",
     "html.dark .wxr-box,html.dark .wxr-panel{background:#111827;border-color:#1f2937}html.dark .wxr-row{background:#0f172a;border-color:#1f2937}html.dark .wxr-comp{background:#1e293b;color:#e5e7eb}",
     "html.dark .wxr-chip{background:#1f2937;color:#e5e7eb}html.dark .wxr-me{background:#1c1917;border-color:#78350f}html.dark .wxr-more,html.dark .wxr-see[aria-expanded=true]{background:#111827;color:#e9c84a;border-color:#c9a227}",
     ".wx-min{display:inline-block;min-width:38px;font-weight:700;color:#4169E1}",
@@ -561,4 +561,28 @@
     });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+
+/* Floating buttons ("Follow your team" star and the assistant chat) tuck away while scrolling down
+   and pop back in when the visitor scrolls up or stops scrolling (added 2026-12-13). */
+(function () {
+  if (window.__wcnlFabScroll) return; window.__wcnlFabScroll = 1;
+  var css = ".wfz-root,.wx-chat-root{transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s ease;will-change:transform}" +
+    "html.wcnl-fab-away .wfz-root:not(:has([aria-expanded=true])){transform:translateY(calc(100% + 28px)) scale(.85);opacity:0;pointer-events:none}" +
+    "html.wcnl-fab-away .wx-chat-root:not(:has([aria-expanded=true])){transform:translateY(calc(100% + 28px)) scale(.85);opacity:0;pointer-events:none}" +
+    "@keyframes wcnlFabPop{0%{transform:translateY(16px) scale(.85);opacity:0}70%{transform:translateY(-4px) scale(1.04);opacity:1}100%{transform:none;opacity:1}}" +
+    "html.wcnl-fab-pop .wfz-root,html.wcnl-fab-pop .wx-chat-root{animation:wcnlFabPop .38s ease-out}" +
+    "@media (prefers-reduced-motion:reduce){.wfz-root,.wx-chat-root{transition:none}html.wcnl-fab-pop .wfz-root,html.wcnl-fab-pop .wx-chat-root{animation:none}}";
+  var st = document.createElement("style"); st.id = "wcnl-fab-scroll"; st.textContent = css; (document.head || document.documentElement).appendChild(st);
+  var root = document.documentElement, lastY = window.scrollY || 0, idle = null, away = false;
+  function show() {
+    if (!away) return; away = false; root.classList.remove("wcnl-fab-away");
+    root.classList.add("wcnl-fab-pop"); setTimeout(function () { root.classList.remove("wcnl-fab-pop"); }, 420);
+  }
+  window.addEventListener("scroll", function () {
+    var y = window.scrollY || 0, dy = y - lastY; lastY = y;
+    if (dy > 6 && y > 120 && !away) { away = true; root.classList.add("wcnl-fab-away"); }
+    else if (dy < -6) show();
+    clearTimeout(idle); idle = setTimeout(show, 900);   // pop back once scrolling stops
+  }, { passive: true });
 })();

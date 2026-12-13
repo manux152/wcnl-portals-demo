@@ -428,6 +428,95 @@
     if (act === "save_team") { var sv = ptSave(+b.team_id, b); return sv ? { success: true, data: sv, message: "Saved" } : { success: false, message: "Demo storage is full. Try a smaller image." }; }
     return { success: true, data: teams.filter(function (t) { return isAdmin || t.id === own; }).map(function (t) { var p = ptGet(t.id); return { id: t.id, name: t.name, logo: t.logo, slug: t.slug, team_id: t.id, can_grant: isAdmin, allow_theme: p.allow_theme, theme: p.theme, footer: p.footer }; }) };
   }
+  /* ---------- News Studio / Pages demo store (added 2026-12-13; kept in this browser) ---------- */
+  var ED_KEY = "wcnl:demoEditor";
+  function edNow() { var d = new Date(), p = function (n) { return String(n).padStart(2, "0"); }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()); }
+  function edAgo(days, h) { var d = new Date(Date.now() - days * 864e5); d.setHours(h || 10, 0, 0); var p = function (n) { return String(n).padStart(2, "0"); }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":00:00"; }
+  function edStore() {
+    var s = null; try { s = JSON.parse(localStorage.getItem(ED_KEY) || "null"); } catch (e) {}
+    if (s && s.v === 2) return s;
+    var t0 = teams[0], t1 = teams[1], top = players.slice().sort(function (a, b) { return b.goals - a.goals; })[0];
+    s = { v: 2, seq: 100, revs: [], cats: null, pages: [], news: [
+      { id: 11, title: t0.name + " go top after thrilling win over " + t1.name, excerpt: "A late winner at Moi Stadium sends " + t0.name + " to the summit of the Premier Division.", image_url: "", category: "match-report", author: "WCNL Media", status: "published", published_at: edAgo(1, 18), created_at: edAgo(1, 17), updated_at: edAgo(1, 18), tags: [t0.name, t1.name, "Premier Division"], featured: true,
+        seo: { title: t0.name + " top the table after late winner", description: "Match report: " + t0.name + " beat " + t1.name + " with a late goal to go top of the Western Conference Premier Division.", keyword: t0.name },
+        content: "<p>" + t0.name + " moved to the top of the Premier Division with a dramatic late winner against " + t1.name + " in front of a packed crowd.</p><h2>How it happened</h2><p>The hosts dominated possession early on and deserved their lead at the break. " + t1.name + " came back strongly after half-time and levelled from a set piece.</p><blockquote>“The boys never stopped believing. That's what this club is about.” – " + t0.manager + "</blockquote><h2>Key numbers</h2><table class=\"ww-table\"><thead><tr><th>Stat</th><th>" + t0.name + "</th><th>" + t1.name + "</th></tr></thead><tbody><tr><td>Shots</td><td>14</td><td>9</td></tr><tr><td>Possession</td><td>58%</td><td>42%</td></tr><tr><td>Corners</td><td>7</td><td>3</td></tr></tbody></table><div class=\"ww-callout ww-info\"><p><strong>Next up:</strong> " + t0.name + " travel to " + teams[2].name + " on Saturday, 15:00.</p></div>" },
+      { id: 12, title: "Golden Boot race: " + top.name + " sets the pace", excerpt: "The " + top.team + " forward leads the scoring charts with " + top.goals + " goals.", image_url: "", category: "feature", author: "Stats Desk", status: "published", published_at: edAgo(3, 9), created_at: edAgo(3, 8), updated_at: edAgo(3, 9), tags: [top.name, "Golden Boot"], featured: false, seo: {},
+        content: "<p>" + top.name + " has been in sensational form this season.</p><h2>Top of the charts</h2><ol><li>" + top.name + " (" + top.team + ")</li><li>Chasing pack within three goals</li></ol>" },
+      { id: 13, title: "Matchday 15 preview (draft)", excerpt: "What to watch this weekend across all four divisions.", image_url: "", category: "news", author: "WCNL Media", status: "draft", published_at: null, created_at: edAgo(0, 8), updated_at: edAgo(0, 9), tags: ["Matchday 15"], featured: false, seo: {},
+        content: "<p>Notes for the weekend preview…</p><ul class=\"ww-check\"><li data-checked=\"true\">Premier Division fixtures</li><li data-checked=\"false\">Quotes from managers</li><li data-checked=\"false\">Add photos</li></ul>" },
+      { id: 14, title: "Season awards night announced", excerpt: "Join us to celebrate the best players, coaches and fans of the season.", image_url: "", category: "announcement", author: "League Office", status: "published", published_at: edAgo(-3, 10), created_at: edAgo(0, 7), updated_at: edAgo(0, 7), tags: ["Awards"], featured: false, seo: {},
+        content: "<p>The league's annual awards night will be held at the end of the season. Tickets go on sale soon.</p>" }] };
+    try { localStorage.setItem(ED_KEY, JSON.stringify(s)); } catch (e) {}
+    return s;
+  }
+  function edSave(s) { try { localStorage.setItem(ED_KEY, JSON.stringify(s)); return true; } catch (e) { return false; } }
+  function edWords(h) { var t = String(h || "").replace(/<[^>]+>/g, " ").trim(); return t ? t.split(/\s+/).length : 0; }
+  function edNewsRow(n) { var future = n.published_at && new Date(n.published_at.replace(" ", "T")) > new Date(); var c = {}; for (var k in n) c[k] = n[k]; c.state = n.status === "published" ? (future ? "scheduled" : "published") : "draft"; c.words = edWords(n.content); c.tags = n.tags || []; c.seo = n.seo || {}; return c; }
+  function edPageRow(p) { var c = {}; for (var k in p) c[k] = p[k]; c.state = p.status; c.words = edWords(p.content); c.seo = p.seo || {}; return c; }
+  function edRev(s, ent, id, title, content, meta, note, auto) {
+    var last = s.revs.filter(function (r) { return r.entity === ent && r.entity_id === id; }).pop();
+    if (last && last.title === title && last.content === content) return;
+    s.revs.push({ id: ++s.seq, entity: ent, entity_id: id, title: title, content: content, meta: meta, author: (demoUser().full_name || "Demo Admin"), note: note || "", autosave: auto ? 1 : 0, words: edWords(content), created_at: edNow() });
+    var mine = s.revs.filter(function (r) { return r.entity === ent && r.entity_id === id; }); if (mine.length > 30) s.revs.splice(s.revs.indexOf(mine[0]), 1);
+  }
+  var ED_CATS = [{ value: "news", label: "News" }, { value: "match-report", label: "Match Report" }, { value: "transfer", label: "Transfer" }, { value: "interview", label: "Interview" }, { value: "announcement", label: "Announcement" }, { value: "community", label: "Community" }, { value: "feature", label: "Feature" }];
+  function edSlug(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120) || "page"; }
+  function editorApi(act, init, q) {
+    var s = edStore(), b = bodyOf(init), id = +(q.get("id") || 0), out;
+    switch (act) {
+      case "upload": return /^data:image\//.test(b.image || "") ? { success: true, data: { id: 0, url: b.image } } : { success: false, message: "Only JPG, PNG, WebP or GIF images can be uploaded", _status: 400 };
+      case "news_list": return { success: true, data: s.news.slice().sort(function (a, c) { return String(c.published_at || c.created_at) < String(a.published_at || a.created_at) ? -1 : 1; }).map(edNewsRow) };
+      case "news_get": out = s.news.filter(function (n) { return n.id === id; })[0]; return out ? { success: true, data: edNewsRow(out) } : { success: false, message: "Article not found", _status: 404 };
+      case "news_save":
+        if (!String(b.title || "").trim()) return { success: false, message: "Give the article a title", _status: 400 };
+        var st = b.state === "draft" ? "draft" : "published", pa = null, prev = b.id ? s.news.filter(function (n) { return n.id === +b.id; })[0] : null;
+        if (b.state === "scheduled") { var ts = new Date(String(b.publish_at || "").replace(" ", "T")); if (isNaN(ts) || ts <= new Date()) return { success: false, message: "Choose a future date and time to schedule", _status: 400 }; pa = b.publish_at; }
+        else if (b.state === "published") pa = prev && prev.status === "published" && prev.published_at && new Date(prev.published_at.replace(" ", "T")) <= new Date() ? prev.published_at : edNow();
+        if (prev && !s.revs.some(function (r) { return r.entity === "news" && r.entity_id === prev.id; })) s.revs.push({ id: ++s.seq, entity: "news", entity_id: prev.id, title: prev.title, content: prev.content, meta: { excerpt: prev.excerpt, image_url: prev.image_url, tags: prev.tags, seo: prev.seo }, author: prev.author || "Admin", note: "Original version", autosave: 0, words: edWords(prev.content), created_at: prev.updated_at || prev.published_at || edNow() });
+        var row = prev || { id: ++s.seq, created_at: edNow() };
+        ["title", "excerpt", "content", "image_url", "category", "author"].forEach(function (k) { row[k] = b[k] || ""; });
+        row.status = st; row.published_at = pa; row.updated_at = edNow(); row.tags = b.tags || []; row.seo = b.seo || {}; row.featured = !!b.featured;
+        if (!prev) s.news.unshift(row);
+        edRev(s, "news", row.id, row.title, row.content, { excerpt: row.excerpt, image_url: row.image_url, tags: row.tags, seo: row.seo }, b.note, b.autosave);
+        if (!edSave(s)) return { success: false, message: "Demo storage is full. Remove some large images." };
+        return { success: true, data: edNewsRow(row) };
+      case "news_delete": s.news = s.news.filter(function (n) { return n.id !== +b.id; }); edSave(s); return { success: true };
+      case "news_duplicate": var o = s.news.filter(function (n) { return n.id === +b.id; })[0]; if (!o) return { success: false, message: "Article not found", _status: 404 };
+        var cp = JSON.parse(JSON.stringify(o)); cp.id = ++s.seq; cp.title = "Copy of " + o.title; cp.status = "draft"; cp.published_at = null; cp.created_at = cp.updated_at = edNow(); s.news.unshift(cp); edSave(s); return { success: true, data: edNewsRow(cp) };
+      case "revisions": var ent = q.get("entity") === "page" ? "page" : "news";
+        return { success: true, data: s.revs.filter(function (r) { return r.entity === ent && r.entity_id === id; }).slice().reverse().map(function (r) { return { id: r.id, title: r.title, author: r.author, note: r.note, autosave: r.autosave, words: r.words, created_at: r.created_at }; }) };
+      case "revision_get": out = s.revs.filter(function (r) { return r.id === +(q.get("rid") || 0); })[0]; return out ? { success: true, data: out } : { success: false, message: "Revision not found", _status: 404 };
+      case "categories": return { success: true, data: s.cats || ED_CATS };
+      case "categories_save": s.cats = (b.list || []).map(function (c) { return { value: c.value || edSlug(c.label), label: c.label }; }); edSave(s); return { success: true, data: s.cats };
+      case "pages_list": return { success: true, data: s.pages.map(edPageRow) };
+      case "page_get": out = s.pages.filter(function (p) { return q.get("slug") ? p.slug === q.get("slug") : p.id === id; })[0]; return out ? { success: true, data: edPageRow(out) } : { success: false, message: "Page not found", _status: 404 };
+      case "page_save":
+        if (!String(b.title || "").trim()) return { success: false, message: "Give the page a title", _status: 400 };
+        var slug = edSlug(b.slug || b.title);
+        if (s.pages.some(function (p) { return p.slug === slug && p.id !== +b.id; })) return { success: false, message: "Another page already uses the address /page/" + slug + ". Choose a different one.", _status: 409 };
+        var pg = b.id ? s.pages.filter(function (p) { return p.id === +b.id; })[0] : null; if (!pg) { pg = { id: ++s.seq, created_at: edNow() }; s.pages.unshift(pg); }
+        pg.slug = slug; pg.title = b.title; pg.excerpt = b.excerpt || ""; pg.content = b.content || ""; pg.status = b.state === "published" ? "published" : "draft"; pg.updated_at = edNow(); pg.seo = b.seo || {};
+        edRev(s, "page", pg.id, pg.title, pg.content, { excerpt: pg.excerpt, slug: pg.slug, seo: pg.seo }, b.note, b.autosave);
+        if (!edSave(s)) return { success: false, message: "Demo storage is full." };
+        return { success: true, data: edPageRow(pg) };
+      case "page_delete": s.pages = s.pages.filter(function (p) { return p.id !== +b.id; }); edSave(s); return { success: true };
+    }
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
+  function publicNews(q) {
+    var s = edStore(), now = new Date();
+    var live = s.news.filter(function (n) { return n.status === "published" && (!n.published_at || new Date(n.published_at.replace(" ", "T")) <= now); })
+      .sort(function (a, b) { return (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (String(b.published_at) > String(a.published_at) ? 1 : -1); })
+      .map(function (n) { return { id: n.id, title: n.title, excerpt: n.excerpt, content: n.content, image: n.image_url, featured_image: n.image_url, date: n.published_at, created_at: n.created_at, published_at: n.published_at, category: n.category, author: n.author, tags: n.tags || [], seo: n.seo || {}, featured: !!n.featured, slug: "n" + n.id, status: "published" }; });
+    var id = +(q.get("id") || 0);
+    if (id) { var one = live.filter(function (n) { return n.id === id; })[0]; return one ? { success: true, data: one } : { success: false, message: "News not found", _status: 404 }; }
+    var lim = +(q.get("limit") || 0); return { success: true, data: lim ? live.slice(0, lim) : live };
+  }
+  function publicPages(q) {
+    var s = edStore(), live = s.pages.filter(function (p) { return p.status === "published"; });
+    if (q.get("action") === "get") { var p = live.filter(function (x) { return x.slug === q.get("slug") || x.id === +(q.get("id") || 0); })[0]; return p ? { success: true, data: p } : { success: false, message: "Page not found", _status: 404 }; }
+    return { success: true, data: live.map(function (p) { return { id: p.id, slug: p.slug, title: p.title, excerpt: p.excerpt, createdAt: p.created_at, updatedAt: p.updated_at }; }) };
+  }
   /* ---------- admin portal demo data (added 2026-12-13, admin audit) ---------- */
   var ADM = { players: [], fixtures: [], disc: null, nextId: 9000 };
   function admComp(c) {
@@ -493,7 +582,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -595,7 +684,9 @@
         if (q.get("type") === "top_assists") return { success: true, data: players.slice().sort(function (a, b) { return b.assists - a.assists; }).slice(0, +(q.get("limit") || 10)).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, teamLogo: "", position: p.position, goals: p.goals, assists: p.assists, appearances: 8 }; }) };
         if (q.get("type") === "top_scorers") return { success: true, data: players.slice().sort(function (a, b) { return b.goals - a.goals; }).slice(0, +(q.get("limit") || 10)).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, teamLogo: "", position: p.position, goals: p.goals, assists: p.assists, appearances: 8 }; }) };
         return { success: true, data: q.get("team_id") ? players.filter(function (p) { return p.team_id === +q.get("team_id"); }) : players };
-      case "news.php": return { success: true, data: id ? news[0] : news };
+      case "news.php": return publicNews(q);
+      case "pages.php": return publicPages(q);
+      case "wcnl_editor.php": return editorApi(act, init, q);
       case "competitions.php": return { success: true, data: DIVS.map(function (d) { return { id: 10 + d.id, name: d.name + " 2026", type: "league", status: "active", season: "2026", teams_count: d.size, division: d.name, level: d.level }; })
         .concat([{ id: 2, name: CUP, type: "cup", status: "active", season: "2026", teams_count: 6 }], RR.map(function (c) { return { id: c.id, name: c.name, type: c.type, status: c.id === 3 ? "active" : "completed", season: c.id === 3 ? "2026" : "2025", teams_count: c.id === 3 ? 16 : 8 }; })) };
       case "road_to_final.php":

@@ -35,6 +35,19 @@
 
   // ------------------------------------------------------------ rich editor
   function editor(initial, onChange, withAutoVars) {
+    if (window.WCNL && window.WCNL.Writer) {
+      // 2026-12-13: full Word-style editor (WCNL.Writer) in email mode, with personalised fields and gold buttons
+      var wr = null;
+      var fsel = el("select", { class: "ww-sel", title: "Insert a personalised field", "aria-label": "Insert a personalised field", onchange: function () { if (fsel.value) wr.insertHTML("{{" + fsel.value + "}}"); fsel.value = ""; } },
+        [el("option", { value: "", text: "+ Insert field" })].concat(VARS.concat(withAutoVars ? AUTO_VARS : []).map(function (v) { return el("option", { value: v[0], text: v[1] }); })));
+      var gbtn = el("button", { type: "button", class: "ww-b ec-wgold", title: "Insert a gold button", text: "+ Button", onclick: function () { var t = prompt("Button text", "Visit the website"); if (!t) return; var u = prompt("Button link (https://…)", "{{site_url}}"); if (u) wr.insertHTML("<p>{{button:" + t.replace(/[|}]/g, "") + "|" + u + "}}</p>"); } });
+      gbtn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      wr = window.WCNL.Writer({ value: initial || "", mode: "email", minHeight: 300, label: "Email body", placeholder: "Write your email…", extraTools: [fsel, gbtn], onChange: function (h) { onChange && onChange(h); } });
+      var holder = el("div", { class: "ec-editor ec-writer" }, [wr.el]);
+      holder.getValue = function () { return wr.getHTML(); };
+      holder.setValue = function (h) { wr.setHTML(h || ""); onChange && onChange(wr.getHTML()); };
+      return holder;
+    }
     var area = el("div", { class: "ec-rte", contenteditable: "true", spellcheck: "true" }); area.innerHTML = initial || "";
     var src = el("textarea", { class: "ec-src", rows: "14", spellcheck: "false" }); src.style.display = "none";
     var html = false;
@@ -373,6 +386,7 @@
     "@media(max-width:1000px){.ec-split,.ec-tpl{grid-template-columns:1fr}.ec-kpis{margin-left:0}.ec-hero{flex-wrap:wrap}}",
     ".ec-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}",
     ".ec-field{display:grid;gap:4px}.ec-field label{font-size:13px;font-weight:600;color:" + NAVY + "}.ec-field small{color:#6b7280;font-size:12px}",
+    ".ec-page .ww select{width:auto;padding:0 6px;font-size:13px;line-height:normal;background:hsl(var(--background,0 0% 100%));color:inherit}.ec-page .ww-foot select{font-size:12px;padding:0 4px}.ec-page .ww-b.ec-wgold{width:auto;padding:0 10px;border:1px solid #c9a227;color:#8a6d10;font-weight:600;font-size:13px}html.dark .ec-page .ww-b.ec-wgold{color:#e8c95a}html.dark .ec-tab:not(.on){color:#cbd5e1}html.dark .ec-tab:not(.on):hover{color:#e8c95a}" +
     ".ec-page input[type=text],.ec-page input[type=email],.ec-page input[type=url],.ec-page input[type=number],.ec-page input[type=password],.ec-page input[type=search],.ec-page select,.ec-page textarea{width:100%;padding:8px 10px;border:1px solid #d8cfa8;border-radius:8px;background:#fff;color:#111827;font:inherit;font-size:14px}",
     ".ec-page input:focus,.ec-page select:focus,.ec-page textarea:focus,.ec-rte:focus{outline:2px solid " + GOLD + ";outline-offset:1px}",
     ".ec-sub{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:" + NAVY + ";margin-top:4px}",

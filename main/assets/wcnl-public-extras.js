@@ -336,6 +336,8 @@
     }).catch(function () { return ["I couldn't reach the league data just now. Please try again in a moment."]; });
   }
   W.assistantAnswer = answer;
+  W.ui = { el: el, norm: norm, fmtDate: fmtDate, teamLink: teamLink, internalLink: internalLink, playerLink: playerLink, scoreLine: scoreLine, fixLine: fixLine, api: api, brandName: brandName };
+  var convo = { team: null, teams: [], player: null, intent: null };
 
   function startAssistant(cfgA) {
     if (!cfgA || cfgA.enabled === false || document.querySelector(".wx-chat-root")) return;
@@ -365,7 +367,16 @@
       text = String(text || "").trim(); if (!text) return;
       input.value = ""; msg("user", text);
       var pending = msg("bot", "…");
-      answer(text, cfgA).then(function (nodes) { pending.remove(); msg("bot", nodes); });
+      var run = W.brain ? W.brain.answer(text, cfgA, convo) : answer(text, cfgA);
+      Promise.resolve(run).then(function (res) {
+        pending.remove();
+        var nodes = res && res.nodes ? res.nodes : res;
+        msg("bot", nodes);
+        if (res && res.followups && res.followups.length) {
+          log.appendChild(el("div", { class: "wx-chips" }, res.followups.slice(0, 4).map(function (t) { return el("button", { type: "button", class: "wx-chip", text: t, onclick: function () { ask(t); } }); })));
+          log.scrollTop = log.scrollHeight;
+        }
+      }).catch(function () { pending.remove(); msg("bot", "Sorry, something went wrong. Please try again."); });
     }
     function toggle() {
       var open = panel.hidden; panel.hidden = !open; fab.setAttribute("aria-expanded", String(open));
@@ -409,6 +420,8 @@
     ".wx-user{background:#4169E1;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}",
     ".wx-ol,.wx-ul{margin:4px 0;padding-left:20px}",
     ".wx-chips{display:flex;flex-wrap:wrap;gap:6px}",
+    ".wx-typing{display:inline-flex;gap:4px;padding:4px 0}.wx-typing i{width:6px;height:6px;border-radius:50%;background:#9ca3af;animation:wxb 1s infinite ease-in-out}.wx-typing i:nth-child(2){animation-delay:.15s}.wx-typing i:nth-child(3){animation-delay:.3s}@keyframes wxb{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}",
+    ".wx-tbl{border-collapse:collapse;font-size:13px;margin:4px 0}.wx-tbl td,.wx-tbl th{padding:2px 6px;text-align:left}.wx-tbl th{color:#6b7280;font-weight:600;font-size:11px;text-transform:uppercase}",
     ".wx-chip{border:1px solid #c7d2fe;background:#eef2ff;color:#1e3a8a;border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}",
     ".wx-form{display:flex;gap:6px;padding:10px;border-top:1px solid #e5e7eb}",
     ".wx-input{flex:1;padding:9px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:14px;color:#111827;background:#fff}",

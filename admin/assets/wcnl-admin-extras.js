@@ -143,6 +143,7 @@
   ].join("");
   var styled = false;
 
+  window.__wcnlAdminBaseCss = function () { if (!styled) { var s = document.createElement("style"); s.setAttribute("data-wcnl", "admin-extras"); s.textContent = css; document.head.appendChild(s); styled = true; } };
   var Comp = null;
   /** Called from the patched admin bundle: returns a React component for the page body. */
   window.__wcnlAdminSitePage = function (React, J) {
@@ -150,7 +151,154 @@
     Comp = function WcnlSiteAssistantPage() {
       var ref = React.useRef(null);
       React.useEffect(function () {
-        if (!styled) { var s = document.createElement("style"); s.setAttribute("data-wcnl", "admin-extras"); s.textContent = css; document.head.appendChild(s); styled = true; }
+        window.__wcnlAdminBaseCss();
+        render(ref.current);
+      }, []);
+      return J.jsx("div", { ref: ref, className: "wa-page" });
+    };
+    return Comp;
+  };
+})();
+
+/*!
+ * WCNL admin Reports page (added 2026-12-13). Fixes the dashboard "Generate Report" link (/reports).
+ * Builds reports from the admin API: league table (calculated from results), results, upcoming
+ * fixtures, teams, players, disciplinary and a season summary. CSV download + print/PDF.
+ */
+(function () {
+  function token() { try { return localStorage.getItem("admin_auth_token") || ""; } catch (e) { return ""; } }
+  function get(path) {
+    return fetch("/api/" + path, { headers: { Accept: "application/json", Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.success === false) throw new Error(j.message || "HTTP " + r.status); return Array.isArray(j.data) ? j.data : (j.data || []); }); });
+  }
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) { var v = attrs[k]; if (v == null || v === false) continue;
+      if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else if (k === "value") n.value = v;
+      else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); }
+    (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c); });
+    return n;
+  }
+  var nm = function (x) { return x && typeof x === "object" ? x.name : x; };
+  var done = function (f) { return f.homeScore != null && f.awayScore != null && (f.status === "completed" || f.status === "played" || f.status === "finished"); };
+  function inRange(d, from, to) { return (!from || d >= from) && (!to || d <= to); }
+
+  function table(results) {
+    var t = {};
+    function row(name, div) { var k = div + "|" + name; return t[k] || (t[k] = { Division: div || "League", Team: name, P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, GD: 0, Pts: 0 }); }
+    results.forEach(function (f) {
+      var h = row(nm(f.homeTeam), f.division), a = row(nm(f.awayTeam), f.division);
+      h.P++; a.P++; h.GF += f.homeScore; h.GA += f.awayScore; a.GF += f.awayScore; a.GA += f.homeScore;
+      if (f.homeScore > f.awayScore) { h.W++; a.L++; h.Pts += 3; } else if (f.homeScore < f.awayScore) { a.W++; h.L++; a.Pts += 3; } else { h.D++; a.D++; h.Pts++; a.Pts++; }
+    });
+    var rows = Object.keys(t).map(function (k) { var r = t[k]; r.GD = r.GF - r.GA; return r; });
+    rows.sort(function (a, b) { return a.Division.localeCompare(b.Division) || b.Pts - a.Pts || b.GD - a.GD || b.GF - a.GF || b.W - a.W || a.Team.localeCompare(b.Team); });
+    var pos = {}; rows.forEach(function (r) { pos[r.Division] = (pos[r.Division] || 0) + 1; r.Pos = pos[r.Division]; });
+    return rows.map(function (r) { return { Division: r.Division, Pos: r.Pos, Team: r.Team, P: r.P, W: r.W, D: r.D, L: r.L, GF: r.GF, GA: r.GA, GD: (r.GD > 0 ? "+" : "") + r.GD, Pts: r.Pts }; });
+  }
+
+  var REPORTS = {
+    table: { label: "League table (from results)", build: function (o) { return get("fixtures.php?action=list").then(function (fx) { return table(fx.filter(function (f) { return done(f) && inRange(f.date, o.from, o.to) && (!o.division || f.division === o.division); })); }); } },
+    results: { label: "Results", build: function (o) { return get("fixtures.php?action=list").then(function (fx) { return fx.filter(function (f) { return done(f) && inRange(f.date, o.from, o.to) && (!o.division || f.division === o.division); })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; })
+      .map(function (f) { return { Date: f.date, Home: nm(f.homeTeam), Score: f.homeScore + " - " + f.awayScore, Away: nm(f.awayTeam), Division: f.division || "", Venue: f.venue || "", Referee: f.referee || "" }; }); }); } },
+    fixtures: { label: "Upcoming fixtures", build: function (o) { var today = new Date().toISOString().slice(0, 10); return get("fixtures.php?action=list").then(function (fx) { return fx.filter(function (f) { return !done(f) && f.date >= today && inRange(f.date, o.from, o.to) && (!o.division || f.division === o.division); })
+      .sort(function (a, b) { return (a.date + a.time) > (b.date + b.time) ? 1 : -1; })
+      .map(function (f) { return { Date: f.date, Time: f.time || "", Home: nm(f.homeTeam), Away: nm(f.awayTeam), Division: f.division || "", Venue: f.venue || "", Referee: f.referee || "" }; }); }); } },
+    teams: { label: "Teams", build: function (o) { return get("teams.php?action=list").then(function (ts) { return ts.filter(function (t) { return !o.division || t.division === o.division; })
+      .map(function (t) { return { Team: t.name, Division: t.division || "", Manager: t.manager || "", "Home venue": t.homeVenue || "", Founded: t.founded || "", Status: t.status || "" }; }); }); } },
+    players: { label: "Players", build: function (o) { return get("players.php?action=list").then(function (ps) { return ps.map(function (p) { return { Player: p.name || (p.first_name + " " + p.last_name), Team: p.team_name || p.team || "", Position: p.position || "", Age: p.age || "", Nationality: p.nationality || "", Status: p.status || "" }; })
+      .sort(function (a, b) { return a.Team.localeCompare(b.Team) || a.Player.localeCompare(b.Player); }); }); } },
+    discipline: { label: "Disciplinary records", build: function (o) { return get("disciplinary.php?action=list").then(function (ds) { return ds.map(function (d) { return { Player: d.player || "", Team: d.team || "", Offence: d.offense || "", Date: d.matchDate || "", Match: d.match || "", Sanction: d.sanction || "", Status: d.status || "", "Matches left": d.remainingMatches != null ? d.remainingMatches : "" }; }); }); } },
+    summary: { label: "Season summary", build: function (o) {
+      return Promise.all([get("fixtures.php?action=list"), get("teams.php?action=list").catch(function () { return []; }), get("players.php?action=list").catch(function () { return []; })]).then(function (r) {
+        var fx = r[0].filter(function (f) { return inRange(f.date, o.from, o.to) && (!o.division || f.division === o.division); });
+        var res = fx.filter(done), goals = res.reduce(function (s, f) { return s + f.homeScore + f.awayScore; }, 0);
+        var homeW = res.filter(function (f) { return f.homeScore > f.awayScore; }).length, awayW = res.filter(function (f) { return f.homeScore < f.awayScore; }).length;
+        var big = res.slice().sort(function (a, b) { return Math.abs(b.homeScore - b.awayScore) - Math.abs(a.homeScore - a.awayScore); })[0];
+        var tb = table(res), att = tb.slice().sort(function (a, b) { return b.GF - a.GF; })[0], def = tb.filter(function (t) { return t.P; }).sort(function (a, b) { return a.GA - b.GA; })[0];
+        var leaders = {}; tb.forEach(function (t) { if (t.Pos === 1) leaders[t.Division] = t.Team + " (" + t.Pts + " pts)"; });
+        var rows = [
+          { Measure: "Teams", Value: r[1].length }, { Measure: "Registered players", Value: r[2].length },
+          { Measure: "Matches played", Value: res.length }, { Measure: "Matches still to play", Value: fx.length - res.length },
+          { Measure: "Total goals", Value: goals }, { Measure: "Goals per match", Value: res.length ? (goals / res.length).toFixed(2) : "0" },
+          { Measure: "Home wins / draws / away wins", Value: homeW + " / " + (res.length - homeW - awayW) + " / " + awayW },
+          { Measure: "Biggest win", Value: big ? nm(big.homeTeam) + " " + big.homeScore + "-" + big.awayScore + " " + nm(big.awayTeam) + " (" + big.date + ")" : "-" },
+          { Measure: "Best attack", Value: att ? att.Team + " (" + att.GF + " goals)" : "-" }, { Measure: "Best defence", Value: def ? def.Team + " (" + def.GA + " conceded)" : "-" }
+        ];
+        Object.keys(leaders).forEach(function (d) { rows.push({ Measure: "Leader: " + d, Value: leaders[d] }); });
+        return rows;
+      });
+    } }
+  };
+
+  function csv(rows) {
+    if (!rows.length) return "";
+    var cols = Object.keys(rows[0]);
+    var esc = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    return [cols.map(esc).join(",")].concat(rows.map(function (r) { return cols.map(function (c) { return esc(r[c]); }).join(","); })).join("\r\n");
+  }
+
+  function render(root) {
+    root.innerHTML = "";
+    var type = el("select", null, Object.keys(REPORTS).map(function (k) { return el("option", { value: k, text: REPORTS[k].label }); }));
+    var from = el("input", { type: "date" }), to = el("input", { type: "date" });
+    var div = el("select", null, [el("option", { value: "", text: "All divisions" })]);
+    get("divisions.php?action=list").then(function (ds) { ds.forEach(function (d) { div.appendChild(el("option", { value: d.name, text: d.name })); }); }).catch(function () {});
+    var out = el("div", { class: "wr-out" }), meta = el("p", { class: "wa-muted" });
+    var last = [];
+    function lab(t, c) { return el("label", { class: "wr-f" }, [el("span", { text: t }), c]); }
+    function run() {
+      out.innerHTML = ""; out.appendChild(el("p", { class: "wa-muted", text: "Building report…" }));
+      var R = REPORTS[type.value];
+      R.build({ from: from.value, to: to.value, division: div.value }).then(function (rows) {
+        last = rows; out.innerHTML = "";
+        var site = (window.WCNL && window.WCNL.brand && window.WCNL.brand().site_name) || "Western Conference";
+        out.appendChild(el("h2", { class: "wr-title", text: site + " – " + R.label }));
+        meta.textContent = rows.length + " row" + (rows.length === 1 ? "" : "s") + " · generated " + new Date().toLocaleString() + (from.value || to.value ? " · " + (from.value || "start") + " to " + (to.value || "today") : "") + (div.value ? " · " + div.value : "");
+        out.appendChild(el("p", { class: "wa-muted wr-meta", text: meta.textContent }));
+        if (!rows.length) { out.appendChild(el("p", { text: "No data for this report and filter." })); return; }
+        var cols = Object.keys(rows[0]);
+        out.appendChild(el("div", { class: "wr-scroll" }, [el("table", { class: "wr-table" }, [
+          el("thead", null, [el("tr", null, cols.map(function (c) { return el("th", { text: c }); }))]),
+          el("tbody", null, rows.map(function (r) { return el("tr", null, cols.map(function (c) { return el("td", { text: r[c] == null ? "" : String(r[c]) }); })); }))
+        ])]));
+      }).catch(function (e) { out.innerHTML = ""; out.appendChild(el("p", { class: "wa-status wa-err", text: "Couldn't build the report: " + e.message })); });
+    }
+    root.appendChild(el("div", { class: "wa-top" }, [el("h1", { text: "Reports" }), el("p", { class: "wa-muted", text: "Generate league reports, then download them as CSV (Excel) or print / save as PDF." })]));
+    root.appendChild(el("section", { class: "wa-card wr-controls" }, [
+      el("div", { class: "wr-row" }, [lab("Report", type), lab("Division", div), lab("From", from), lab("To", to)]),
+      el("div", { class: "wr-row" }, [
+        el("button", { type: "button", class: "wa-btn wa-primary", text: "Generate", onclick: run }),
+        el("button", { type: "button", class: "wa-btn", text: "Download CSV", onclick: function () {
+          if (!last.length) return;
+          var a = el("a", { href: URL.createObjectURL(new Blob(["﻿" + csv(last)], { type: "text/csv;charset=utf-8" })), download: "wcnl-" + type.value + "-" + new Date().toISOString().slice(0, 10) + ".csv" });
+          document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+        } }),
+        el("button", { type: "button", class: "wa-btn", text: "Print / PDF", onclick: function () { if (last.length) window.print(); } })
+      ])
+    ]));
+    root.appendChild(el("section", { class: "wa-card wr-print" }, [out]));
+    type.addEventListener("change", run); div.addEventListener("change", run);
+    run();
+  }
+
+  var css = [
+    ".wr-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.wr-f{display:grid;gap:4px;font-size:13px;font-weight:500}",
+    ".wr-f select,.wr-f input{padding:7px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px;min-width:160px}",
+    ".wr-title{font-size:18px;font-weight:600;margin:0}.wr-scroll{overflow:auto}",
+    ".wr-table{width:100%;border-collapse:collapse;font-size:14px}.wr-table th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;border-bottom:2px solid #e5e7eb;padding:8px}",
+    ".wr-table td{padding:8px;border-bottom:1px solid #f1f5f9;white-space:nowrap}.wr-table tbody tr:nth-child(even){background:rgba(0,0,0,.02)}",
+    "@media print{body *{visibility:hidden!important}.wr-print,.wr-print *{visibility:visible!important}.wr-print{position:absolute;left:0;top:0;width:100%;border:0!important}}"
+  ].join("");
+  var styled = false, Comp = null;
+  window.__wcnlAdminReportsPage = function (React, J) {
+    if (Comp) return Comp;
+    Comp = function WcnlReportsPage() {
+      var ref = React.useRef(null);
+      React.useEffect(function () {
+        if (window.__wcnlAdminBaseCss) window.__wcnlAdminBaseCss();
+        if (!styled) { var s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); styled = true; }
         render(ref.current);
       }, []);
       return J.jsx("div", { ref: ref, className: "wa-page" });

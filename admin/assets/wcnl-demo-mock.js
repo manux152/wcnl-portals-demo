@@ -25,6 +25,14 @@
     fx(91, 1, 0, -4, "completed", 1, 2), fx(92, 3, 2, -4, "completed", 2, 2), fx(93, 5, 4, -5, "completed", 0, 1),
     fx(81, 0, 2, -11, "completed", 3, 0), fx(82, 4, 1, -11, "completed", 1, 3), fx(83, 3, 5, -12, "completed", 2, 1)
   ];
+  // today's games so the countdown, live clock and half-time break can be seen (times in the league time zone)
+  var OFF = 3; try { var _sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); if (_sv && _sv.match && isFinite(+_sv.match.utc_offset)) OFF = +_sv.match.utc_offset; } catch (e) {}
+  function today(id, h, a, minsFromNow) {
+    var d = new Date(Math.floor((Date.now() + minsFromNow * 60000) / 60000) * 60000 + OFF * 3600000), f = fx(id, h, a, 0, "scheduled", null, null);
+    var ds = d.toISOString().slice(0, 10), ts = d.toISOString().slice(11, 16);
+    f.date = f.fixture_date = ds; f.time = ts; f.fixture_time = ts + ":00"; return f;
+  }
+  fixtures.unshift(today(111, 5, 0, 20), today(112, 1, 3, -31), today(113, 2, 4, -52));
   var D2 = ["Zawadi Youth", "Amani FC", "Bondo Lions"].map(function (n, i) { return { id: 20 + i, name: n, logo: "", division: "Division 1", group: null, played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0, points: 0, position: i + 1 }; });
   var standings = teams.map(function (t, i) {
     var p = t.wins + t.draws + t.losses;
@@ -89,6 +97,35 @@
           stats: { appearances: 8, goals: pl.goals, assists: pl.assists, yellowCards: 1, redCards: 0, cleanSheets: pl.position === "Goalkeeper" ? 3 : 0 },
           recentGoals: pl.goals ? [{ minute: 34, date: iso(-4), homeTeam: teams[1].name, awayTeam: teams[0].name, homeScore: 1, awayScore: 2 }] : [],
           teamForm: fixtures.filter(function (f) { return f.status === "completed" && (f.home_team_id === tm.id || f.away_team_id === tm.id); }).map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
+      case "match_details.php":
+        var mf = fixtures.filter(function (f) { return f.id === id; })[0];
+        if (!mf) return { success: false, message: "Fixture not found" };
+        function squad(tid) { return players.filter(function (p) { return p.team_id === tid; }); }
+        function tstats(tid) {
+          var st = { played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, cleanSheets: 0, form: [], points: 0 };
+          fixtures.filter(function (f) { return f.status === "completed" && (f.home_team_id === tid || f.away_team_id === tid); }).forEach(function (f) {
+            var h = f.home_team_id === tid, us = h ? f.homeScore : f.awayScore, th = h ? f.awayScore : f.homeScore;
+            st.played++; st.goalsFor += us; st.goalsAgainst += th; if (!th) st.cleanSheets++;
+            var r = us > th ? "W" : us === th ? "D" : "L"; st[r === "W" ? "wins" : r === "D" ? "draws" : "losses"]++; st.form.push(r);
+          });
+          st.points = st.wins * 3 + st.draws; st.form = st.form.slice(0, 5); return st;
+        }
+        var goals = [], cards = [];
+        if (mf.status === "completed") {
+          [["home", mf.home_team_id, mf.homeScore], ["away", mf.away_team_id, mf.awayScore]].forEach(function (x, si) {
+            var sq = squad(x[1]).filter(function (p) { return p.position !== "Goalkeeper"; });
+            for (var g = 0; g < x[2]; g++) { var p = sq[(g + mf.id) % sq.length]; goals.push({ playerId: p.id, player: p.name, side: x[0], minute: 9 + ((g * 23 + mf.id * 7 + si * 11) % 80), type: g === 1 && si === 0 ? "penalty" : "regular" }); }
+            var cp = sq[(mf.id + si) % sq.length]; cards.push({ playerId: cp.id, player: cp.name, side: x[0], card: "yellow", minute: 30 + ((mf.id * 13 + si * 17) % 55) });
+          });
+          if (mf.id % 2) { var rp = squad(mf.away_team_id)[1]; cards.push({ playerId: rp.id, player: rp.name, side: "away", card: "red", minute: 78 }); }
+          goals.sort(function (a, b) { return a.minute - b.minute; }); cards.sort(function (a, b) { return a.minute - b.minute; });
+        }
+        var pair = [mf.home_team_id, mf.away_team_id];
+        return { success: true, data: { id: mf.id, status: mf.status, homeTeam: mf.homeTeam.name, awayTeam: mf.awayTeam.name, homeScore: mf.homeScore, awayScore: mf.awayScore,
+          goals: goals, cards: cards, report: mf.status === "completed" ? { attendance: 800 + mf.id * 13, pitch: "Good" } : null,
+          homeStats: tstats(mf.home_team_id), awayStats: tstats(mf.away_team_id),
+          headToHead: fixtures.filter(function (f) { return f.id !== mf.id && f.status === "completed" && pair.indexOf(f.home_team_id) >= 0 && pair.indexOf(f.away_team_id) >= 0; })
+            .map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
       case "settings.php":
         var sv = null; try { sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (e) {}
         return { success: true, data: { league_name: (sv && sv.branding && sv.branding.site_name) || "Western Conference", league_tagline: "Where champions rise", season: "2026", logo_url: "", primary_color: "#4169E1", secondary_color: "#FFDF00", colors: [], social_links: [], contact_info: [] } };
@@ -99,7 +136,8 @@
           contact_text: "For anything else, please use the Contact page.",
           faqs: [{ question: "How do I register a team?", answer: "Team managers can register through the league office. Registration for next season opens in January.", keywords: "register, registration, join, sign up" },
                  { question: "How much are tickets?", answer: "Entry to league matches is free unless the home club announces otherwise.", keywords: "ticket, tickets, entry, price, cost" }] } };
-        if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
+        if (!ex.match) ex.match = { half_minutes: 45, halves: 2, break_minutes: 15, countdown_minutes: 30, show_predictions: true, utc_offset: 3 };
+        if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
         return { success: true, data: q.has("public") ? { branding: ex.branding } : ex };
       default: return { success: true, data: [] };
     }

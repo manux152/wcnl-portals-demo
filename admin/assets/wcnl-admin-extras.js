@@ -44,7 +44,7 @@
 
     // header
     root.appendChild(el("div", { class: "wa-top" }, [
-      el("div", null, [el("h1", { text: "Site & Assistant" }), el("p", { class: "wa-muted", text: "Change the site name shown on every portal and manage the website assistant." })])
+      el("div", null, [el("h1", { text: "Site & Assistant" }), el("p", { class: "wa-muted", text: "Change the site name shown on every portal, manage the website assistant and set up the match clock." })])
     ]));
 
     // branding
@@ -100,6 +100,30 @@
       el("button", { type: "button", class: "wa-btn", text: "+ Add FAQ", onclick: function () { faqs.push({ question: "", answer: "", keywords: "" }); drawFaqs(); var last = faqBox.querySelector(".wa-faq:last-child input"); if (last) last.focus(); } })
     ]));
 
+    // match clock
+    var m = d.match || {};
+    function num(v, def, min, max, step) { return el("input", { type: "number", min: String(min), max: String(max), step: String(step || 1), value: String(v != null ? v : def) }); }
+    var mHalf = num(m.half_minutes, 45, 5, 60), mHalves = num(m.halves, 2, 1, 4), mBreak = num(m.break_minutes, 15, 0, 30),
+        mCount = num(m.countdown_minutes, 30, 0, 180), mUtc = num(m.utc_offset, 3, -12, 14, 0.5);
+    var mPred = el("input", { type: "checkbox", checked: m.show_predictions !== false });
+    var mSum = el("p", { class: "wa-preview" });
+    function mUpd() { var h = +mHalves.value || 2, l = +mHalf.value || 45, br = +mBreak.value || 0;
+      mSum.textContent = "Match length: " + h + " × " + l + " min" + (h > 1 ? " with " + (h - 1) + " break" + (h > 2 ? "s" : "") + " of " + br + " min" : "") + " = " + (h * l + (h - 1) * br) + " min. Countdown starts " + (+mCount.value || 0) + " min before kick-off."; }
+    [mHalf, mHalves, mBreak, mCount].forEach(function (i) { i.addEventListener("input", mUpd); }); mUpd();
+    root.appendChild(el("section", { class: "wa-card" }, [
+      el("h2", { text: "Match clock & predictions" }),
+      el("p", { class: "wa-muted", text: "Controls the countdown and live match timer on the public Fixtures page." }),
+      el("div", { class: "wa-grid" }, [
+        field("Half length (minutes)", mHalf),
+        field("Number of halves / periods", mHalves),
+        field("Break between halves (minutes)", mBreak),
+        field("Countdown starts before kick-off (minutes)", mCount),
+        field("League time zone (UTC offset)", mUtc, "Fixture times are read in this time zone. Kenya (EAT) is +3.")
+      ]),
+      el("label", { class: "wa-switch" }, [mPred, el("span", { text: "Show win / draw / loss predictions on upcoming fixtures" })]),
+      mSum
+    ]));
+
     var status = el("span", { class: "wa-status", role: "status" });
     var save = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save changes", onclick: function () {
       var body = {
@@ -107,7 +131,9 @@
         assistant: { enabled: enabled.checked, name: name.value.trim(), greeting: greeting.value.trim(),
           suggestions: sugg.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 8),
           contact_text: contact.value.trim(),
-          faqs: faqs.filter(function (f) { return f.question.trim() && f.answer.trim(); }) }
+          faqs: faqs.filter(function (f) { return f.question.trim() && f.answer.trim(); }) },
+        match: { half_minutes: +mHalf.value, halves: +mHalves.value, break_minutes: +mBreak.value, countdown_minutes: +mCount.value,
+          utc_offset: +mUtc.value, show_predictions: mPred.checked }
       };
       var dropped = faqs.length - body.assistant.faqs.length;
       save.disabled = true; status.textContent = "Saving…"; status.className = "wa-status";
@@ -127,9 +153,10 @@
     ".wa-page{display:grid;gap:20px;max-width:900px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif}",
     ".wa-top h1{font-size:28px;font-weight:700;margin:0}.wa-muted{color:#6b7280;margin:4px 0 0;font-size:14px}",
     ".wa-card{background:hsl(var(--card,0 0% 100%));border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;padding:20px;display:grid;gap:14px}",
+    ".wa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}",
     ".wa-card h2{font-size:18px;font-weight:600;margin:0}.wa-card h3{font-size:15px;font-weight:600;margin:8px 0 0}",
     ".wa-field{display:grid;gap:6px}.wa-field label{font-size:14px;font-weight:500}.wa-field small{color:#6b7280;font-size:12px}",
-    ".wa-page input[type=text],.wa-page textarea{width:100%;padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px}",
+    ".wa-page input[type=text],.wa-page input[type=number],.wa-page textarea{width:100%;padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px}",
     ".wa-switch{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}.wa-switch input{width:18px;height:18px}",
     ".wa-preview{margin:0;padding:10px 12px;background:rgba(65,105,225,.08);border-radius:8px;font-size:14px}",
     ".wa-faqs{display:grid;gap:12px}.wa-faq{display:grid;gap:8px;padding:12px;border:1px dashed hsl(var(--border,214 32% 91%));border-radius:10px}",

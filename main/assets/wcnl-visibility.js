@@ -31,6 +31,7 @@
     return false;
   }
   W.isPageHidden = isHidden;
+  setTimeout(function () { writeRules(); }, 0);
 
   var css = [
     "[data-wpv=hide]{display:none!important}",
@@ -48,6 +49,23 @@
     var s = document.createElement("style"); s.id = "wcnl-visibility-css"; s.textContent = css; (document.head || document.documentElement).appendChild(s);
   }
 
+  // Same hiding as CSS rules, so menu links are already hidden on the very first paint (no flicker on page changes).
+  function writeRules() {
+    var st = document.getElementById("wcnl-visibility-rules");
+    if (!st) { st = document.createElement("style"); st.id = "wcnl-visibility-rules"; (document.head || document.documentElement).appendChild(st); }
+    var b = base(), sel = [], off = [];
+    cfg.hidden.forEach(function (h) {
+      h = String(h || "").toLowerCase(); if (!/^\/[a-z0-9_\-\/*]+$/.test(h) || h === "/") return;
+      [b + h].concat(b ? [h] : []).forEach(function (p) {
+        var m = h.slice(-2) === "/*" ? '^="' + p.slice(0, -1) + '"' : '="' + p + '"';
+        ["header", "footer", "nav", "[role=dialog]"].forEach(function (c) { sel.push(c + " a[href" + m + "]"); });
+        off.push("a[href" + m + "]");
+        if (h.slice(-2) !== "/*") off.push('a[href^="' + p + '/"]'), sel.push('header a[href^="' + p + '/"]', 'footer a[href^="' + p + '/"]');
+      });
+    });
+    st.textContent = (off.length ? off.join(",") + "{pointer-events:none!important;cursor:default!important;color:inherit!important}\n" : "") +
+      (sel.length ? sel.join(",") + "{display:none!important}" : "");
+  }
   var ICON = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
   var block = null;
   function guard() {
@@ -114,7 +132,7 @@
   window.addEventListener("popstate", apply);
   window.addEventListener("resize", function () { if (block) guard(); });
   function start() {
-    apply();
+    writeRules(); apply();
     new MutationObserver(apply).observe(document.body, { childList: true, subtree: true });
   }
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
@@ -123,7 +141,7 @@
     if (!v || !Array.isArray(v.hidden)) return;
     cfg = { hidden: v.hidden.slice(), title: v.title || cfg.title, message: v.message != null ? v.message : cfg.message };
     try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {}
-    apply();
+    writeRules(); apply();
   };
   if (W.extrasReady && W.extrasReady.then) W.extrasReady.then(function (d) { if (d) W.applyVisibility(d.visibility || { hidden: [] }); });
 })();

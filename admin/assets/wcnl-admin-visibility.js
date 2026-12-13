@@ -62,16 +62,40 @@
     var status = el("span", { class: "wpa-status" });
     var count = el("span", { class: "wpa-count" });
     var search = el("input", { type: "search", class: "wa-input wpa-search", placeholder: "Search pages…", oninput: function () { q = search.value.trim().toLowerCase(); draw(); } });
-    var titleIn = el("input", { class: "wa-input", maxlength: "80", oninput: dirty });
+    var titleIn = el("input", { type: "text", class: "wa-input", maxlength: "80", oninput: dirty });
     var msgIn = el("textarea", { class: "wa-input", rows: "3", maxlength: "400", oninput: dirty });
     var list = el("div", { class: "wpa-list" }, [el("p", { class: "wa-muted", text: "Loading…" })]);
+    // Win / draw / loss prediction bar on match cards, per match status (main site and team portals)
+    var PRED = [
+      { key: "upcoming", name: "Upcoming matches", note: "Prediction before kick-off" },
+      { key: "live", name: "Live matches", note: "Prediction while the match is being played, including half-time" },
+      { key: "completed", name: "Completed matches", note: "\u201cPre-match prediction\u201d shown with the final score" }];
+    var pred = { upcoming: true, live: true, completed: true };
+    var predBox = el("div", { class: "wpa-list" });
+    function drawPred() {
+      predBox.innerHTML = "";
+      PRED.forEach(function (it) {
+        var on = pred[it.key] !== false;
+        var cb = el("input", { type: "checkbox", checked: on, "aria-label": "Show predictions on " + it.name.toLowerCase(), onchange: function () { pred[it.key] = cb.checked; drawPred(); dirty(); } });
+        predBox.appendChild(el("div", { class: "wpa-row" + (on ? "" : " off") }, [
+          el("span", { class: "wpa-ico", html: on ? EYE : EYE_OFF }),
+          el("div", { class: "wpa-txt" }, [el("strong", { text: it.name }), el("span", { class: "wa-muted", text: it.note })]),
+          el("span", { class: "wpa-badge" + (on ? "" : " off"), text: on ? "Visible" : "Hidden" }),
+          el("label", { class: "wpa-tg" }, [cb, el("span")])]));
+      });
+    }
     var saveBtn = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save changes", onclick: save });
     var undoBtn = el("button", { type: "button", class: "wa-btn", text: "Undo changes", onclick: function () { apply(JSON.parse(saved)); draw(); dirty(); } });
 
     root.appendChild(el("p", { class: "wa-muted", text: "Hide any page of the main website from the public. A hidden page disappears from the menu and the footer, links to it elsewhere turn into plain text, and anyone who opens its address sees the message below instead. The home page is always visible. Nothing is deleted, so you can show a page again at any time." }));
     root.appendChild(el("div", { class: "wpa-bar" }, [count, el("div", { class: "wpa-bar-r" }, [search,
-      el("button", { type: "button", class: "wa-btn", text: "Show all", onclick: function () { hidden = {}; draw(); dirty(); } })])]));
+      el("button", { type: "button", class: "wa-btn", text: "Show all", onclick: function () { hidden = {}; pred = { upcoming: true, live: true, completed: true }; draw(); drawPred(); dirty(); } })])]));
     root.appendChild(el("section", { class: "wa-card" }, [list]));
+    root.appendChild(el("section", { class: "wa-card", id: "match-predictions" }, [
+      el("div", { class: "wpa-sh" }, [el("h2", { text: "Match predictions" }),
+        el("button", { type: "button", class: "wa-btn", text: "Hide all predictions", onclick: function () { PRED.forEach(function (p) { pred[p.key] = false; }); drawPred(); dirty(); } })]),
+      el("p", { class: "wa-muted", text: "Choose when the win / draw / loss prediction bar shows on match cards. This applies on the main website and every team portal." }),
+      predBox]));
     root.appendChild(el("section", { class: "wa-card" }, [el("h2", { text: "Message on hidden pages" }),
       el("label", { class: "wa-field" }, [el("span", { text: "Title" }), titleIn]),
       el("label", { class: "wa-field" }, [el("span", { text: "Message" }), msgIn, el("small", { class: "wa-muted", text: "Shown with a “Go to the home page” button." })])]));
@@ -80,13 +104,14 @@
     function state() {
       var h = []; groups.forEach(function (g) { g.items.forEach(function (it) { if (hidden[it.name + "|" + it.paths.join(",")]) h = h.concat(it.paths); }); });
       (vis.hidden || []).forEach(function (p) { if (!known(p) && h.indexOf(p) < 0) h.push(p); });   // keep paths this page doesn't list
-      return { hidden: h, title: titleIn.value.trim(), message: msgIn.value.trim() };
+      return { hidden: h, title: titleIn.value.trim(), message: msgIn.value.trim(), predictions: { upcoming: pred.upcoming !== false, live: pred.live !== false, completed: pred.completed !== false } };
     }
     function known(p) { return groups.some(function (g) { return g.items.some(function (it) { return it.paths.indexOf(p) >= 0; }); }); }
     function apply(v) {
       vis = v || { hidden: [] }; hidden = {};
       groups.forEach(function (g) { g.items.forEach(function (it) { if (it.paths.every(function (p) { return (vis.hidden || []).indexOf(p) >= 0; })) hidden[it.name + "|" + it.paths.join(",")] = 1; }); });
       titleIn.value = vis.title || "This page isn't available"; msgIn.value = vis.message || "";
+      var pv = vis.predictions || {}; pred = { upcoming: pv.upcoming !== false, live: pv.live !== false, completed: pv.completed !== false }; drawPred();
     }
     function dirty() {
       var cur = JSON.stringify(state()), ch = cur !== saved;
@@ -142,6 +167,7 @@
     ".wpa-bar-r{display:flex;gap:8px;align-items:center}.wpa-search{min-width:220px}",
     ".wpa-search{padding:8px 12px;border:1px solid hsl(var(--border,214 32% 91%));border-radius:8px;background:hsl(var(--background,0 0% 100%));color:inherit;font:inherit;font-size:14px}",
     ".wpa-count strong{display:inline-block;padding:6px 12px;border-radius:999px;background:#0a1f44;color:#fff;font-size:13px}",
+    ".wpa-sh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.wpa-sh h2{margin:0}",
     ".wpa-h3{margin:18px 0 6px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#64748b}.wpa-h3:first-child{margin-top:0}",
     ".wpa-row{display:grid;grid-template-columns:36px 1fr auto auto;align-items:center;gap:12px;padding:10px 4px;border-top:1px solid hsl(var(--border,214 32% 91%))}",
     ".wpa-ico{width:34px;height:34px;border-radius:10px;background:#eef1f6;color:#0a1f44;display:flex;align-items:center;justify-content:center}",

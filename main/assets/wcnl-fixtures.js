@@ -181,9 +181,11 @@
   function render(root, f, variant) {
     root.innerHTML = "";
     var c = conf();
+    var predGate = null;   // hides the prediction when Admin → Page Visibility turns it off for this match status
     var clock = el("div", { class: "wf-clock", hidden: "" });
     root.appendChild(clock);
     function tick() {
+      if (predGate) predGate();
       var s = clockState(f, c, new Date());
       if (!s) { clock.hidden = true; return; }
       clock.hidden = false; clock.className = "wf-clock wf-" + s.kind; clock.innerHTML = "";
@@ -198,6 +200,8 @@
     if (c.show_predictions !== false) {
       var pred = el("div", { class: "wf-pred" }, [el("p", { class: "wf-muted", text: "Calculating prediction…" })]);
       root.appendChild(pred);
+      predGate = function () { var pv = (W.extras && W.extras.visibility && W.extras.visibility.predictions) || {}; pred.hidden = pv[W.matchStatus(f)] === false; };
+      predGate();
       Promise.all([done ? Promise.resolve([]) : standings().catch(function () { return []; }), results().catch(function () { return []; })]).then(function (r) {
         var p, res = r[1] || [];
         if (done) {
@@ -255,7 +259,7 @@
     ".wf-ast{color:#6b7280;font-size:.92em}.wf-tw{color:#15803d}.wf-td{color:#6b7280}.wf-tl{color:#b91c1c}",
     ".wf-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}",
     ".wf-btn{padding:7px 18px;border-radius:999px;border:1px solid hsl(var(--border,214 32% 91%));background:transparent;color:inherit;font-weight:600;cursor:pointer}.wf-btn:hover{background:rgba(65,105,225,.08)}",
-    ".wf-more{display:grid;gap:14px;padding-top:4px}.wf-more[hidden]{display:none}",
+    ".wf-more{display:grid;gap:14px;padding-top:4px}.wf-more[hidden]{display:none}.wf-pred[hidden]{display:none!important}",
     ".wf-sec h4{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280}",
     ".wf-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wf-col{display:grid;gap:4px;align-content:start}.wf-col strong{font-size:13px}",
     ".wf-ev{display:flex;align-items:center;gap:4px}.wf-min{display:inline-block;min-width:34px;font-weight:700;color:#4169E1;font-variant-numeric:tabular-nums}",

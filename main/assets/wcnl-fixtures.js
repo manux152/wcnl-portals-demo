@@ -102,10 +102,10 @@
   function mmss(ms) { ms = Math.max(0, Math.floor(ms / 1000)); var h = Math.floor(ms / 3600), m = Math.floor((ms % 3600) / 60), s = ms % 60; return (h ? h + ":" + ("0" + m).slice(-2) : m) + ":" + ("0" + s).slice(-2); }
   var PERIOD = ["1st half", "2nd half", "3rd period", "4th period"];
   function clockState(f, c, now) {
-    var ko = kickoff(f, c); if (!ko) return null;
-    var half = c.half_minutes * 60000, brk = c.break_minutes * 60000, n = c.halves, t = now - ko;
     var done = f.homeScore != null && f.awayScore != null && /^(completed|finished|played|ft|full_time)$/i.test(f.status || "");
     if (done) return { kind: "ft", text: "Full time", sub: "Final score " + f.homeScore + " – " + f.awayScore };
+    var ko = kickoff(f, c); if (!ko) return null;
+    var half = c.half_minutes * 60000, brk = c.break_minutes * 60000, n = c.halves, t = now - ko;
     if (t < 0) return -t <= c.countdown_minutes * 60000 ? { kind: "countdown", text: "Kick-off in " + mmss(-t) } : null;
     for (var i = 0; i < n; i++) {
       var st = i * (half + brk);
@@ -265,7 +265,8 @@
   function normFixture(x) {
     if (x.fixture_date == null && x.home_team_name == null) return x;
     var num = function (v) { return v == null || v === "" ? null : +v; };
-    return { id: x.id, date: x.date && /^\d{4}-/.test(x.date) ? x.date : x.fixture_date, time: (x.fixture_time || x.time || "").slice(0, 5),
+    var dt = String((x.date && /^\d{4}-/.test(x.date) ? x.date : x.fixture_date) || ""), m = dt.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+    return { id: x.id, date: m ? m[1] : dt, time: (x.fixture_time || x.time || (m ? m[2] : "")).slice(0, 5),
       homeTeam: x.homeTeam || { id: x.home_team_id, name: x.home_team_name }, awayTeam: x.awayTeam || { id: x.away_team_id, name: x.away_team_name },
       homeScore: num(x.home_score != null ? x.home_score : x.homeScore), awayScore: num(x.away_score != null ? x.away_score : x.awayScore),
       status: x.status, venue: x.venue || x.venue_name || "", division: x.division || "" };

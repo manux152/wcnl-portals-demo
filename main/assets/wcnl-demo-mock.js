@@ -300,8 +300,12 @@
         else { var du = demoUser(); if (du && du.role === "team_manager") user = du; }
         return act === "login" ? { success: true, user: user, token: "ZGVtbw==" } : { success: true, data: user, user: user, valid: true };
       case "teams.php":
-        if (slug) return { success: true, data: teams.filter(function (t) { return t.slug === slug; })[0] || teams[0] };
-        if (id) return { success: true, data: teams.filter(function (t) { return t.id === id; })[0] || teams[0] };
+        var one = slug ? teams.filter(function (t) { return t.slug === slug; })[0] : id ? teams.filter(function (t) { return t.id === id; })[0] : null;
+        if (slug || id) { one = one || teams[0]; var c1 = {}; for (var k1 in one) c1[k1] = one[k1];
+          c1.recentFixtures = fixtures.filter(function (f) { return f.home_team_id === one.id || f.away_team_id === one.id; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })
+            .filter(function (f) { return f.status === "completed"; }).slice(0, 5).map(function (f) { return { id: f.id, home_team_id: f.home_team_id, away_team_id: f.away_team_id, home_team_name: f.home_team_name, away_team_name: f.away_team_name,
+              fixture_date: f.date + "T" + f.time + ":00", fixture_time: f.time + ":00", home_score: f.homeScore, away_score: f.awayScore, status: f.status, venue: f.venue, division: f.division }; });
+          return { success: true, data: c1 }; }
         return { success: true, data: teams };
       case "fixtures.php":
         if (id) return { success: true, data: fixtures.filter(function (f) { return f.id === id; })[0] };

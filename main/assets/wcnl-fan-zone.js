@@ -128,7 +128,7 @@
     return row;
   }
   function highlightFollowed(slug) {
-    document.querySelectorAll("[data-wcnl-team]").forEach(function (a) {
+    document.querySelectorAll("a.wcnl-team-link[data-wcnl-team]").forEach(function (a) {
       a.classList.toggle("wcnl-team-fav", !!slug && a.getAttribute("data-wcnl-team") === slug);
     });
   }

@@ -15,6 +15,14 @@
   function iso(n) { var d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10); }
   function svgLogo(c1, c2, t) { return "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 2 58 12v20c0 16-11 26-26 30C17 58 6 48 6 32V12z" fill="' + c1 + '"/><text x="32" y="40" font-family="Arial" font-weight="700" font-size="20" text-anchor="middle" fill="' + c2 + '">' + t + '</text></svg>'); }
   var LOGOS = [svgLogo("#c8102e", "#fff", "RS"), svgLogo("#0b3d91", "#FFDF00", "RU"), "", svgLogo("#006b3f", "#fff", "LR"), "", svgLogo("#5b2c83", "#fff", "HE")];
+  (function () { // demo logos for most pyramid teams (every 5th has none, to show the initials fallback)
+    var C = [["#0b6e4f", "#fff"], ["#b45309", "#fff"], ["#1e3a8a", "#fde047"], ["#7f1d1d", "#fff"], ["#0f766e", "#fff"], ["#6d28d9", "#fff"], ["#be123c", "#fff"], ["#334155", "#facc15"], ["#15803d", "#fff"], ["#9a3412", "#fff"], ["#0369a1", "#fff"]];
+    for (var i = 6; i < TEAMS.length; i++) {
+      if (i % 5 === 2) { LOGOS[i] = ""; continue; }
+      var w = TEAMS[i].replace(/\b(FC)\b/g, "").split(/\s+/).filter(Boolean), ini = (w[0].charAt(0) + (w[1] ? w[1].charAt(0) : w[0].charAt(1))).toUpperCase(), c = C[i % C.length];
+      LOGOS[i] = svgLogo(c[0], c[1], ini);
+    }
+  })();
   function divOf(i) { var acc = 0; for (var k = 0; k < DIVS.length; k++) { acc += DIVS[k].size; if (i < acc) return DIVS[k]; } return DIVS[DIVS.length - 1]; }
   var teams = TEAMS.map(function (n, i) {
     var dv = divOf(i);
@@ -25,8 +33,8 @@
   });
   function fx(id, h, a, day, st, hs, as) {
     var H = teams[h], A = teams[a];
-    return { id: id, homeTeam: { id: H.id, name: H.name, logo: "" }, awayTeam: { id: A.id, name: A.name, logo: "" },
-      home_team_id: H.id, away_team_id: A.id, home_team_name: H.name, away_team_name: A.name, home_team_logo: "", away_team_logo: "",
+    return { id: id, homeTeam: { id: H.id, name: H.name, logo: H.logo }, awayTeam: { id: A.id, name: A.name, logo: A.logo },
+      home_team_id: H.id, away_team_id: A.id, home_team_name: H.name, away_team_name: A.name, home_team_logo: H.logo, away_team_logo: A.logo,
       date: iso(day), fixture_date: iso(day), time: "15:00", fixture_time: "15:00:00", venue: "Moi Stadium", venue_name: "Moi Stadium",
       division: DIV, division_name: DIV, referee: "J. Otieno", status: st, homeScore: hs, awayScore: as, home_score: hs, away_score: as };
   }
@@ -86,7 +94,11 @@
     var ds = d.toISOString().slice(0, 10), ts = d.toISOString().slice(11, 16);
     f.date = f.fixture_date = ds; f.time = ts; f.fixture_time = ts + ":00"; return f;
   }
-  fixtures.unshift(today(111, 5, 0, 20), today(112, 1, 3, -31), today(113, 2, 4, -52));
+  [today(111, 8, 13, 20), today(112, 3, 17, -31), today(113, 24, 29, -52), today(114, 41, 45, 75), today(115, 52, 60, -60), today(116, 11, 6, 150)].forEach(function (f) {
+    var dv = teams[f.home_team_id - 1].division, did = teams[f.home_team_id - 1].division_id;
+    f.division = f.division_name = dv; f.competition_id = 10 + did; f.competition_name = dv + " 2026"; f.venue = f.venue_name = teams[f.home_team_id - 1].homeVenue;
+    fixtures.unshift(f);
+  });
   var tbl = {}; teams.forEach(function (t) { tbl[t.id] = { id: t.id, team_id: t.id, name: t.name, team_name: t.name, logo: t.logo, division: t.division, division_name: t.division, group: null,
     played: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, points: 0, res: [] }; });
   fixtures.filter(function (f) { return f.status === "completed" && f.competition_id > 10; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (f) {
@@ -132,6 +144,17 @@
     if (Object.prototype.hasOwnProperty.call(PHOTO_OV, p.id)) p.photo = PHOTO_OV[p.id] || "";
     p.image = p.photo;
   });
+  function seasonLeaders() {
+    function P(p) { var t = teams[p.team_id - 1]; return { id: p.id, name: p.name, team: p.team, teamLogo: t ? t.logo : "", photo: p.photo || "", position: p.position, goals: p.goals, assists: p.assists }; }
+    function best(f) { var b = null; players.forEach(function (p) { if (f(p) > 0 && (!b || f(p) > f(b) || (f(p) === f(b) && p.name < b.name))) b = p; }); return b ? P(b) : null; }
+    var ex = demoExtras().mvp || {}, m = null;
+    var pick = players.filter(function (p) { return p.id === +(ex.player_id || 0); })[0];
+    if (pick) { m = P(pick); m.auto = false; m.note = ex.note || ""; } else { m = best(function (p) { return p.goals + p.assists; }); if (m) { m.auto = true; m.note = ""; } }
+    var cs = {}; fixtures.forEach(function (f) { if (f.status !== "completed" || f.homeScore == null) return; if (f.awayScore === 0) cs[f.home_team_id] = (cs[f.home_team_id] || 0) + 1; if (f.homeScore === 0) cs[f.away_team_id] = (cs[f.away_team_id] || 0) + 1; });
+    var tid = Object.keys(cs).sort(function (a, b) { return cs[b] - cs[a] || a - b; })[0], ct = tid ? teams[tid - 1] : null;
+    return { success: true, data: { topScorer: best(function (p) { return p.goals; }), topAssist: best(function (p) { return p.assists; }), mvp: m, mvpTitle: ex.title || "MVP",
+      cleanSheets: ct ? { teamId: ct.id, team: ct.name, logo: ct.logo, count: cs[tid] } : null } };
+  }
   function playerPhotos(act, init, q) {
     if (act === "teams") return { success: true, data: teams.map(function (t) { return { id: t.id, name: t.name }; }).sort(function (a, b) { return a.name.localeCompare(b.name); }), ownTeam: null };
     if (act === "list") {
@@ -456,7 +479,12 @@
         return { success: true, data: { config: rcfg, competitions: rcs } };
       case "divisions.php": return { success: true, data: DIVS.map(function (d) { return { id: d.id, name: d.name, level: d.level, teams_count: d.size }; }) };
       case "stats.php":
-        return { success: true, data: { topScorers: players.slice(0, 5).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, goals: p.goals, value: p.goals }; }), topAssists: [], players: players } };
+        var done_ = fixtures.filter(function (f) { return f.status === "completed" && f.homeScore != null; }), tg = 0, cs_ = 0;
+        done_.forEach(function (f) { tg += f.homeScore + f.awayScore; if (f.homeScore === 0) cs_++; if (f.awayScore === 0) cs_++; });
+        var tsP = players.slice().sort(function (a, b) { return b.goals - a.goals || (a.name < b.name ? -1 : 1); })[0];
+        return { success: true, data: { totalGoals: tg, matchesPlayed: done_.length, averageAttendance: "1,240", cleanSheets: cs_, yellowCards: 214, redCards: 9,
+          topScorer: { id: tsP.id, name: tsP.name, team: tsP.team, goals: tsP.goals, photo: tsP.photo },
+          topScorers: players.slice(0, 5).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, goals: p.goals, value: p.goals }; }), topAssists: [], players: players } };
       case "player_profile.php":
         if (q.get("action") === "list") return { success: true, data: players.map(function (p) { return { id: p.id, name: p.name, position: p.position, teamId: p.team_id, teamName: p.team, photo: p.photo || "" }; }) };
         var pl = players.filter(function (p) { return p.id === id; })[0];
@@ -498,6 +526,8 @@
           headToHead: fixtures.filter(function (f) { return f.id !== mf.id && f.status === "completed" && pair.indexOf(f.home_team_id) >= 0 && pair.indexOf(f.away_team_id) >= 0; })
             .map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
       case "team_portal.php": return teamPortalPublic(q);
+      case "team_logos.php": return { success: true, data: teams.map(function (t) { return { id: t.id, name: t.name, slug: t.slug, logo: t.logo || "" }; }) };
+      case "season_leaders.php": return seasonLeaders();
       case "player_photos.php": return playerPhotos(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);
@@ -514,8 +544,9 @@
                  { question: "How much are tickets?", answer: "Entry to league matches is free unless the home club announces otherwise.", keywords: "ticket, tickets, entry, price, cost" }] } };
         if (!ex.footer) ex.footer = demoFooter(); if (!ex.media) ex.media = demoMedia();
         if (!ex.road) ex.road = { enabled: true, title: "Road to the Final", show_odds: true, competitions: {} };
+        if (!ex.mvp) ex.mvp = { player_id: 0, title: "MVP", note: "" };
         if (!ex.match) ex.match = { half_minutes: 45, halves: 2, break_minutes: 15, countdown_minutes: 30, show_predictions: true, utc_offset: 3 };
-        if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; if (b.footer) ex.footer = b.footer; if (b.media) ex.media = b.media; if (b.road) ex.road = b.road; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
+        if (init && (init.method === "PUT" || init.method === "POST")) { try { var b = JSON.parse(init.body); if (b.branding) ex.branding = b.branding; if (b.assistant) ex.assistant = b.assistant; if (b.match) ex.match = b.match; if (b.footer) ex.footer = b.footer; if (b.media) ex.media = b.media; if (b.road) ex.road = b.road; if (b.mvp) ex.mvp = b.mvp; localStorage.setItem("wcnl:demoExtras", JSON.stringify(ex)); } catch (e) {} return { success: true, data: ex, message: "Saved" }; }
         if (q.has("public")) { var pb = {}; for (var bk in ex.branding) pb[bk] = ex.branding[bk]; pb.logo_url = DEMO_LOGO; return { success: true, data: { branding: pb, footer: ex.footer, media: ex.media } }; }
         return { success: true, data: ex };
       default: return { success: true, data: [] };

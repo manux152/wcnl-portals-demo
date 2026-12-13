@@ -28,7 +28,7 @@
   function matchLine(label, m) {
     if (!m) return null;
     return el("div", { class: "ts-match" }, [el("span", { class: "ts-mlabel", text: label }),
-      el("span", null, [(m.home ? "vs " : "at ") + m.opponent, m.score ? el("b", { class: "ts-res ts-" + m.result, text: " " + m.score }) : null]),
+      el("span", { class: "ts-opp" }, [(m.home ? "vs " : "at "), W.teamAvatarEl ? W.teamAvatarEl(m.opponent, m.opponentLogo || "", 20) : null, W.teamAvatarEl ? " " + m.opponent : m.opponent, m.score ? el("b", { class: "ts-res ts-" + m.result, text: " " + m.score }) : null]),
       el("span", { class: "ts-muted", text: fmtDate(m.date) + (m.time && !m.score ? " · " + m.time : "") })]);
   }
 
@@ -197,7 +197,7 @@
     ".ts-match{display:grid;grid-template-columns:auto 1fr;gap:.1rem .6rem;font-size:.9rem;border-top:1px solid hsl(var(--border));padding-top:.5rem}.ts-match .ts-muted{grid-column:2}",
     ".ts-mlabel{font-weight:700;text-transform:uppercase;font-size:.72rem;letter-spacing:.06em;color:hsl(var(--muted-foreground));padding-top:.15rem}",
     ".ts-res.ts-W{background:none;color:#16a34a}.ts-res.ts-D{background:none;color:#6b7280}.ts-res.ts-L{background:none;color:#dc2626}",
-    ".ts-scorers{margin:0;padding-left:1.2rem;display:grid;gap:.35rem;font-size:.9rem}.ts-scorers li{padding-left:.2rem}.ts-scorers b{float:right;font-weight:700}",
+    ".ts-opp .wcnl-ta{margin:0 2px;vertical-align:-5px}" + "\n" + ".ts-scorers{margin:0;padding-left:1.2rem;display:grid;gap:.35rem;font-size:.9rem}.ts-scorers li{padding-left:.2rem}.ts-scorers b{float:right;font-weight:700}",
     ".ts-link{color:inherit;text-decoration:none;text-underline-offset:2px}",
     ".ts-leaders{display:grid;gap:.75rem}.ts-lhead{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap}",
     ".ts-chips{display:flex;gap:.4rem;flex-wrap:wrap}.ts-chip{border:1px solid hsl(var(--border));background:hsl(var(--background));color:hsl(var(--foreground));border-radius:999px;padding:.3rem .8rem;font-size:.8rem;font-weight:600;cursor:pointer}",

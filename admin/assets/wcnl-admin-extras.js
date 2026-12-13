@@ -252,6 +252,24 @@
       });
     }
 
+    // Season MVP (home page Season Statistics)
+    var mv = d.mvp || {};
+    var mvTitle = el("input", { type: "text", maxlength: "40", value: mv.title || "MVP" });
+    var mvSel = el("select", null, [el("option", { value: "0", text: "Automatic: most goals + assists" })]);
+    var mvNote = el("input", { type: "text", maxlength: "200", placeholder: "Why? (optional, shown on the card)", value: mv.note || "" });
+    root.appendChild(el("section", { class: "wa-card" }, [
+      el("h2", { text: "Season MVP" }),
+      el("p", { class: "wa-muted", text: "Shown on the home page under Season Statistics, beside Top Scorer, Top Assist and Clean Sheets, with the player's photo. Leave it on Automatic to show the player with the most goals plus assists." }),
+      el("div", { class: "wa-grid" }, [field("Card title", mvTitle), field("Player", mvSel), field("Note", mvNote)])
+    ]));
+    fetch("/api/players.php?action=list", { headers: { Accept: "application/json", Authorization: "Bearer " + token() } })
+      .then(function (r) { return r.json(); }).then(function (j) { return Array.isArray(j.data) ? j.data : []; }).catch(function () { return []; })
+      .then(function (list) {
+        list.map(function (p) { return { id: +p.id, name: ((p.first_name || "") + " " + (p.last_name || "")).trim() || p.name || "", team: p.team_name || p.team || "" }; })
+          .filter(function (p) { return p.id && p.name; })
+          .sort(function (a, b) { return a.name.localeCompare(b.name); })
+          .forEach(function (p) { var o = el("option", { value: p.id, text: p.name + (p.team ? " (" + p.team + ")" : "") }); if (p.id === +(mv.player_id || 0)) o.selected = true; mvSel.appendChild(o); });
+      });
     var status = el("span", { class: "wa-status", role: "status" });
     var save = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save changes", onclick: function () {
       var body = {
@@ -264,6 +282,7 @@
           utc_offset: +mUtc.value, show_predictions: mPred.checked },
         footer: { enabled: fEn.checked, image: fImg, title: fTitle.value.trim(), motto: fMotto.value.trim(), vision: fVision.value.trim(), layout: fLayout.value },
         media: { fit: mFit.value, banners: mBan.value, hover_zoom: mZoom.checked },
+        mvp: { player_id: +mvSel.value || 0, title: mvTitle.value.trim(), note: mvNote.value.trim() },
         road: { enabled: rEn.checked, show_odds: rOdds.checked, title: rTitle.value.trim(), competitions: (function () { var o = {}; Object.keys(rstate).forEach(function (k) { var st = rstate[k];
           if (st.mode !== "auto" || +st.per_group !== 2 || +st.top !== 4 || (st.title || "").trim()) o[k] = { mode: st.mode, per_group: +st.per_group, top: +st.top, title: (st.title || "").trim() }; }); return o; })() },
         zones: { divisions: (function () { var o = {}; Object.keys(zstate).forEach(function (n) { var st = zstate[n];

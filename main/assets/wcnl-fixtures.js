@@ -307,4 +307,41 @@
   };
   W.predictFixture = predict;
   W.clockState = clockState;
+  /** "completed" | "live" | "upcoming" for the Fixtures & Results filters (live includes half-time). */
+  W.matchStatus = function (f, now) {
+    f = normFixture(f || {});
+    var st = String(f.status || "").toLowerCase();
+    if (/^(completed|finished|played|ft|full_time|result)$/.test(st)) return "completed";
+    if (/^(live|in_progress|ongoing|half_time|halftime)$/.test(st)) return "live";
+    if (/^(postponed|cancelled|canceled|abandoned)$/.test(st)) return "upcoming";
+    var c = clockState(f, conf(), now || Date.now());
+    if (c && (c.kind === "live" || c.kind === "break")) return "live";
+    if (c && c.kind === "ft") return "completed";
+    return "upcoming";
+  };
+  // Fixtures & Results filter bar + pagination styles (used by the patched Fixtures page)
+  W.fixturesPageCss = function () {
+    if (document.querySelector("style[data-wcnl=fixtures-page]")) return;
+    var s = document.createElement("style"); s.setAttribute("data-wcnl", "fixtures-page");
+    s.textContent = [
+      ".wfp-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}",
+      ".wfp-btn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;border:1px solid #d6dbe4;background:#fff;color:#0f172a;font-weight:600;font-size:14px;box-shadow:0 1px 2px rgba(10,31,68,.06);cursor:pointer;transition:background .15s,border-color .15s,color .15s}",
+      ".wfp-btn:hover{border-color:#c9a227}",
+      ".wfp-btn[aria-pressed=true]{background:#0a1f44;border-color:#0a1f44;color:#fff}",
+      ".wfp-btn .wfp-n{min-width:22px;padding:1px 7px;border-radius:999px;background:#eef1f6;color:#475569;font-size:12px;text-align:center}",
+      ".wfp-btn[aria-pressed=true] .wfp-n{background:#c9a227;color:#0a1f44}",
+      ".wfp-dot{width:8px;height:8px;border-radius:50%;background:#dc2626;box-shadow:0 0 0 0 rgba(220,38,38,.6);animation:wfpPulse 1.6s infinite}",
+      "@keyframes wfpPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}70%{box-shadow:0 0 0 8px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}",
+      ".wfp-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin-top:26px}",
+      ".wfp-pg{min-width:38px;height:38px;padding:0 12px;border-radius:10px;border:1px solid #d6dbe4;background:#fff;color:#0f172a;font-weight:600;cursor:pointer}",
+      ".wfp-pg[aria-current=page]{background:#0a1f44;border-color:#0a1f44;color:#fff}.wfp-pg:disabled{opacity:.45;cursor:default}",
+      ".wfp-gap{padding:0 4px;color:hsl(var(--muted-foreground))}",
+      ".wfp-info{text-align:center;margin-top:10px;font-size:13px;color:hsl(var(--muted-foreground))}",
+      ".wfp-empty{padding:48px 16px;text-align:center;color:hsl(var(--muted-foreground));border:1px dashed hsl(var(--border));border-radius:16px}",
+      "html.dark .wfp-btn,html.dark .wfp-pg{background:#111827;border-color:#334155;color:#e5e7eb}html.dark .wfp-btn .wfp-n{background:#1f2937;color:#cbd5e1}",
+      "html.dark .wfp-btn[aria-pressed=true],html.dark .wfp-pg[aria-current=page]{background:#c9a227;border-color:#c9a227;color:#0a1f44}",
+      "html.dark .wfp-btn[aria-pressed=true] .wfp-n{background:#0a1f44;color:#c9a227}"
+    ].join("\n");
+    document.head.appendChild(s);
+  };
 })();

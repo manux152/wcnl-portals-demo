@@ -4,6 +4,7 @@
  *  - __wcnlRank: auto-ranks standings (points, goal difference, goals scored, wins; A-Z if no games played)
  *  - __wcnlLogo: team logo with initials fallback
  *  - __wcnlPL:   player name -> player page link
+ *  - __wcnlPA:   player avatar (photo, initials fallback); WCNL.avatarEl for plain DOM
  * Config (optional, before this script): window.WNCL_CONFIG = {
  *   MAIN_SITE_BASE: "https://westcnl.com",   // where player pages live ("" = this site)
  *   EXTRAS_API: "/api/site_extras.php"       // public settings endpoint
@@ -247,8 +248,84 @@
     return J.jsx("a", props);
   };
 
+  // ---------- player avatars (photo, or initials when there is none) ----------
+  // React side: __wcnlPA(J, name, id, photo, size) renders an empty span; photos are filled in below,
+  // looked up by player id (or name) from player_profile.php?action=list when not passed in.
+  var photoMap = null, photoReq = null, paTimer = null;
+  function photoBases() {
+    var b = ["/api", "/public-portal/api"], m = mainBase();
+    if (m) b.push(m + "/api");
+    return b;
+  }
+  function loadPhotos() {
+    if (photoReq) return photoReq;
+    var list = photoBases();
+    photoReq = (function next(i) {
+      if (i >= list.length) return Promise.resolve([]);
+      return fetch(list[i] + "/player_profile.php?action=list", { headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .then(function (j) { if (!j || !Array.isArray(j.data)) throw 0; return j.data; })
+        .catch(function () { return next(i + 1); });
+    })(0).then(function (rows) {
+      photoMap = { id: {}, name: {} };
+      rows.forEach(function (p) { if (!p || !p.photo) return; var u = absPhoto(p.photo, list); photoMap.id[p.id] = u; if (p.name) photoMap.name[String(p.name).toLowerCase().trim()] = u; });
+      fillAvatars();
+    });
+    return photoReq;
+  }
+  function absPhoto(u) { return String(u || ""); } // /api/wcnl_media.php works on every portal (shared database)
+  function fillOne(el) {
+    var url = el.getAttribute("data-photo") || "";
+    if (!url && photoMap) { var id = el.getAttribute("data-pid"), nm = (el.getAttribute("data-pname") || "").toLowerCase().trim(); url = (id && photoMap.id[id]) || photoMap.name[nm] || ""; }
+    if (!url && !photoMap) { loadPhotos(); return; }
+    if ((el.getAttribute("data-src") || "") === url && (el.querySelector("img") || !url)) return;
+    el.setAttribute("data-src", url);
+    var old = el.querySelector("img"); if (old) old.remove();
+    el.classList.remove("has-img");
+    if (!url) return;
+    var img = document.createElement("img");
+    img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.setAttribute("data-wcnl-fallback", "1");
+    img.onload = function () { el.classList.add("has-img"); };
+    img.onerror = function () { img.remove(); el.classList.remove("has-img"); };
+    img.src = url; el.appendChild(img);
+  }
+  function fillAvatars() { paTimer = null; var a = document.querySelectorAll(".wcnl-pa"); for (var i = 0; i < a.length; i++) fillOne(a[i]); }
+  function queueFill() { if (!paTimer) paTimer = setTimeout(fillAvatars, 30); }
+  function startAvatarWatch() {
+    new MutationObserver(function (ms) {
+      for (var i = 0; i < ms.length; i++) {
+        var m = ms[i];
+        if (m.type === "attributes") { queueFill(); return; }
+        for (var j = 0; j < m.addedNodes.length; j++) { var n = m.addedNodes[j]; if (n.nodeType === 1 && (n.classList.contains("wcnl-pa") || n.querySelector(".wcnl-pa"))) { queueFill(); return; } }
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-pid", "data-photo", "data-pname"] });
+  }
+  if (document.documentElement) startAvatarWatch();
+  function paProps(nm, id, photo, size) {
+    var px = size === "fill" ? null : (+size || 40);
+    return { cls: "wcnl-pa" + (px ? "" : " wcnl-pa-fill"), ini: initials(nm), pid: id != null ? String(id) : "", pname: String(nm || ""),
+      photo: photo && typeof photo === "string" ? photo : "", style: px ? { width: px + "px", height: px + "px", fontSize: Math.max(10, Math.round(px * 0.38)) + "px" } : null };
+  }
+  window.__wcnlPA = function (J, nm, id, photo, size) {
+    var p = paProps(nm, id, photo, size);
+    if (!J || !J.jsx) return null;
+    return J.jsx("span", { className: p.cls, "data-ini": p.ini, "data-pid": p.pid, "data-pname": p.pname, "data-photo": p.photo, "aria-hidden": "true", style: p.style || undefined });
+  };
+  W.avatarEl = function (nm, id, photo, size) {
+    var p = paProps(nm, id, photo, size), s = document.createElement("span");
+    s.className = p.cls; s.setAttribute("data-ini", p.ini); s.setAttribute("data-pid", p.pid); s.setAttribute("data-pname", p.pname); s.setAttribute("data-photo", p.photo); s.setAttribute("aria-hidden", "true");
+    if (p.style) { s.style.width = p.style.width; s.style.height = p.style.height; s.style.fontSize = p.style.fontSize; }
+    queueFill(); return s;
+  };
+
   var st = document.createElement("style");
   st.setAttribute("data-wcnl", "site");
-  st.textContent = ".wcnl-player-link{color:inherit;text-decoration:none;cursor:pointer}.wcnl-player-link:hover,.wcnl-player-link:focus-visible{text-decoration:none;text-underline-offset:3px;text-decoration-thickness:2px}";
+  st.textContent = ".wcnl-player-link{color:inherit;text-decoration:none;cursor:pointer}.wcnl-player-link:hover,.wcnl-player-link:focus-visible{text-decoration:none;text-underline-offset:3px;text-decoration-thickness:2px}"
+    + ".wcnl-pa{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:999px;overflow:hidden;vertical-align:middle;background:linear-gradient(135deg,#0a1f44,#1d3d7a);color:#e9c84a;font-weight:700;line-height:1;letter-spacing:.02em;box-shadow:0 0 0 2px rgba(201,162,39,.55);font-family:inherit}"
+    + ".wcnl-pa::before{content:attr(data-ini)}.wcnl-pa.has-img::before{content:none}"
+    + ".wcnl-pa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s;background:#fff}.wcnl-pa.has-img img{opacity:1}"
+    + ".wcnl-pa-fill{width:100%;height:100%;font-size:clamp(14px,30%,40px)}"
+    + ".wcnl-pa-row{display:flex;align-items:center;gap:10px;min-width:0}.wcnl-pa-row>*:last-child{min-width:0}"
+    + "html.dark .wcnl-pa{background:linear-gradient(135deg,#132a55,#21457f);box-shadow:0 0 0 2px rgba(201,162,39,.6)}";
   (document.head || document.documentElement).appendChild(st);
 })();

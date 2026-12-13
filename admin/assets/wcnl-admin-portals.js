@@ -156,6 +156,15 @@
           mvpBox.appendChild(el("div", { class: "wp-mvprow" }, [el("strong", { text: c.name }), sel, note]));
         });
       }).catch(function (e) { mvpBox.innerHTML = ""; mvpBox.appendChild(el("p", { class: "wa-status wa-err", text: "Couldn't load the squad: " + e.message })); });
+      if (window.WCNL && window.WCNL.adminPhotoGrid) {
+        var phBox = el("div", {}), phOpen = false;
+        var phBtn = el("button", { type: "button", class: "wa-btn wa-ghost", text: "Show player photos", onclick: function () {
+          phOpen = !phOpen; phBtn.textContent = phOpen ? "Hide player photos" : "Show player photos";
+          if (phOpen) window.WCNL.adminPhotoGrid(phBox, t.id); else phBox.innerHTML = "";
+        } });
+        body.appendChild(el("div", { class: "wp-col wp-mvpcol" }, [el("h3", { text: "Player photos" }),
+          el("p", { class: "wa-muted", text: "Photos show to the left of player names on the website and team portal (Top scorers, Top assists, MVP, squad). Players without one show their initials. Photos save straight away." }), phBtn, phBox]));
+      }
       body.appendChild(el("div", { class: "wa-actions" }, [save, st,
         el("a", { class: "wa-btn wa-ghost", href: portal(t), target: "_blank", rel: "noopener", text: "View team portal" })]));
     }

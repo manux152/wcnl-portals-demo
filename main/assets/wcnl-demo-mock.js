@@ -111,6 +111,41 @@
         position: ["Goalkeeper", "Defender", "Midfielder", "Forward"][j], jersey_number: [1, 4, 8, 9][j], number: [1, 4, 8, 9][j], age: 19 + j + (t.id % 4), goals: j ? (j * 3 + t.id * 2) % 11 : 0, assists: j ? (j * 2 + t.id * 3) % 9 : 0, status: "active", photo: "" });
     });
   });
+  // demo player photos: simple drawn portraits for about two thirds of players (the rest show initials);
+  // photos uploaded in the demo admin (Player Photos) are kept in this browser and override these.
+  function demoFace(p) {
+    var skins = ["#5a3825", "#6b4430", "#4a2e1f", "#7a5038", "#3f2618"], hairs = ["#111", "#1d1410", "#2a1a12"], kits = ["#0a1f44", "#b91c1c", "#15803d", "#7c3aed", "#c2410c", "#0e7490", "#be185d", "#1d4ed8"];
+    var sk = skins[p.id % skins.length], hr = hairs[p.id % hairs.length], kt = kits[p.team_id % kits.length], bg = ["#dbeafe", "#fef3c7", "#dcfce7", "#ede9fe", "#ffe4e6"][p.id % 5];
+    var hairShape = p.id % 3 === 0 ? '<path d="M34 42c0-14 9-22 26-22s26 8 26 22c-4-6-12-9-26-9s-22 3-26 9z" fill="' + hr + '"/>' : '<ellipse cx="60" cy="34" rx="25" ry="12" fill="' + hr + '"/>';
+    var beard = p.id % 4 === 1 ? '<path d="M41 58c3 14 10 20 19 20s16-6 19-20c-4 6-11 9-19 9s-15-3-19-9z" fill="' + hr + '" opacity=".85"/>' : "";
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="' + bg + '"/>'
+      + '<path d="M14 120c4-24 22-34 46-34s42 10 46 34z" fill="' + kt + '"/><path d="M50 86l10 12 10-12" fill="none" stroke="#fff" stroke-width="3"/>'
+      + '<rect x="51" y="70" width="18" height="18" rx="6" fill="' + sk + '"/><ellipse cx="60" cy="52" rx="23" ry="27" fill="' + sk + '"/>'
+      + hairShape + beard + '<circle cx="51" cy="52" r="2.6" fill="#111"/><circle cx="69" cy="52" r="2.6" fill="#111"/>'
+      + '<path d="M53 66c4 3 10 3 14 0" fill="none" stroke="#2a1309" stroke-width="2.2" stroke-linecap="round"/>'
+      + '<text x="60" y="114" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">' + (p.jersey_number || "") + '</text></svg>';
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+  var PHOTO_OV = {}; try { PHOTO_OV = JSON.parse(localStorage.getItem("wcnl:demoPhotos") || "{}") || {}; } catch (e) {}
+  players.forEach(function (p) {
+    p.photo = (p.id * 7) % 3 === 0 ? "" : demoFace(p);
+    if (Object.prototype.hasOwnProperty.call(PHOTO_OV, p.id)) p.photo = PHOTO_OV[p.id] || "";
+    p.image = p.photo;
+  });
+  function playerPhotos(act, init, q) {
+    if (act === "teams") return { success: true, data: teams.map(function (t) { return { id: t.id, name: t.name }; }).sort(function (a, b) { return a.name.localeCompare(b.name); }), ownTeam: null };
+    if (act === "list") {
+      var tid = +(q.get("team_id") || 0), qq = String(q.get("q") || "").toLowerCase();
+      return { success: true, data: players.filter(function (p) { return p.team_id === tid && (!qq || p.name.toLowerCase().indexOf(qq) >= 0); }).map(function (p) { return { id: p.id, name: p.name, position: p.position, photo: p.photo || "" }; }) };
+    }
+    var b = bodyOf(init), pl = players.filter(function (p) { return p.id === +b.player_id; })[0];
+    if (!pl) return { success: false, message: "Player not found" };
+    if (act === "save") { if (!/^data:image\/(jpeg|png|webp|gif);base64,/.test(b.image || "")) return { success: false, message: "Only JPG, PNG, WebP or GIF images can be uploaded" }; pl.photo = pl.image = b.image; }
+    else if (act === "remove") pl.photo = pl.image = "";
+    else return { success: false, message: "Unknown action" };
+    PHOTO_OV[pl.id] = pl.photo; try { localStorage.setItem("wcnl:demoPhotos", JSON.stringify(PHOTO_OV)); } catch (e) { return { success: false, message: "This browser's storage is full; try a smaller image." }; }
+    return { success: true, data: { player_id: pl.id, photo: pl.photo } };
+  }
   var news = [{ id: 1, title: "Matchday preview: title race heats up", slug: "matchday-preview", excerpt: "Sample news article for the demo.", content: "<p>Sample news article for the demo.</p>",
     image: "", featured_image: "", category: "News", published_at: iso(-1), date: iso(-1), created_at: iso(-1), author: "WCNL Media", status: "published" }];
 
@@ -384,6 +419,7 @@
       case "teams.php":
         var one = slug ? teams.filter(function (t) { return t.slug === slug; })[0] : id ? teams.filter(function (t) { return t.id === id; })[0] : null;
         if (slug || id) { one = one || teams[0]; var c1 = {}; for (var k1 in one) c1[k1] = one[k1];
+          c1.players = players.filter(function (p) { return p.team_id === one.id; });
           c1.recentFixtures = fixtures.filter(function (f) { return f.home_team_id === one.id || f.away_team_id === one.id; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })
             .filter(function (f) { return f.status === "completed"; }).slice(0, 5).map(function (f) { return { id: f.id, home_team_id: f.home_team_id, away_team_id: f.away_team_id, home_team_name: f.home_team_name, away_team_name: f.away_team_name,
               fixture_date: f.date + "T" + f.time + ":00", fixture_time: f.time + ":00", home_score: f.homeScore, away_score: f.awayScore, status: f.status, venue: f.venue, division: f.division }; });
@@ -422,12 +458,12 @@
       case "stats.php":
         return { success: true, data: { topScorers: players.slice(0, 5).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, goals: p.goals, value: p.goals }; }), topAssists: [], players: players } };
       case "player_profile.php":
-        if (q.get("action") === "list") return { success: true, data: players.map(function (p) { return { id: p.id, name: p.name, position: p.position, teamId: p.team_id, teamName: p.team }; }) };
+        if (q.get("action") === "list") return { success: true, data: players.map(function (p) { return { id: p.id, name: p.name, position: p.position, teamId: p.team_id, teamName: p.team, photo: p.photo || "" }; }) };
         var pl = players.filter(function (p) { return p.id === id; })[0];
         if (!pl) return { success: false, message: "Player not found" };
         var tm = teams[pl.team_id - 1];
         return { success: true, data: { id: pl.id, name: pl.name, firstName: pl.first_name, lastName: pl.last_name, position: pl.position, number: pl.number, age: pl.age, nationality: "Kenya",
-          photo: null, teamId: tm.id, teamName: tm.name, teamLogo: tm.logo, division: tm.division, bio: null,
+          photo: pl.photo || null, teamId: tm.id, teamName: tm.name, teamLogo: tm.logo, division: tm.division, bio: null,
           stats: { appearances: 8, goals: pl.goals, assists: pl.assists, yellowCards: 1, redCards: 0, cleanSheets: pl.position === "Goalkeeper" ? 3 : 0 },
           recentGoals: pl.goals ? [{ minute: 34, date: iso(-4), homeTeam: teams[1].name, awayTeam: teams[0].name, homeScore: 1, awayScore: 2 }] : [],
           teamForm: fixtures.filter(function (f) { return f.status === "completed" && (f.home_team_id === tm.id || f.away_team_id === tm.id); }).map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
@@ -462,6 +498,7 @@
           headToHead: fixtures.filter(function (f) { return f.id !== mf.id && f.status === "completed" && pair.indexOf(f.home_team_id) >= 0 && pair.indexOf(f.away_team_id) >= 0; })
             .map(function (f) { return { date: f.date, homeTeam: f.homeTeam.name, awayTeam: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore }; }) } };
       case "team_portal.php": return teamPortalPublic(q);
+      case "player_photos.php": return playerPhotos(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);

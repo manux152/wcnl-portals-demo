@@ -58,7 +58,7 @@
     return box;
   }
   function scorers(list, title) {
-    return el("div", { class: "ts-block" }, [el("div", { class: "ts-h", text: title }), el("ol", { class: "ts-scorers" }, list.map(function (p) { return el("li", null, [playerLink(p), el("b", { text: p.goals + (p.goals === 1 ? " goal" : " goals") })]); }))]);
+    return el("div", { class: "ts-block" }, [el("div", { class: "ts-h", text: title }), el("ol", { class: "ts-scorers ts-rank" }, list.map(function (p) { return el("li", null, [W.avatarEl ? W.avatarEl(p.name, p.id, p.photo, 28) : null, playerLink(p), el("b", { text: p.goals + (p.goals === 1 ? " goal" : " goals") })]); }))]);
   }
   function compPane(c) {
     var r = c.record || {}, box = el("div", { class: "ts-pane" });
@@ -106,7 +106,7 @@
     function list(items, unit, field) {
       return el("ol", { class: "ts-scorers ts-rank" }, items.map(function (p, i) {
         var n = p[field] || 0;
-        return el("li", { class: i === 0 ? "ts-first" : "" }, [el("span", { class: "ts-rk", text: String(i + 1) }), playerLink(p), el("b", { text: n + " " + unit + (n === 1 ? "" : "s") })]);
+        return el("li", { class: i === 0 ? "ts-first" : "" }, [el("span", { class: "ts-rk", text: String(i + 1) }), W.avatarEl ? W.avatarEl(p.name, p.id, p.photo, 30) : null, playerLink(p), el("b", { text: n + " " + unit + (n === 1 ? "" : "s") })]);
       }));
     }
     function draw() {
@@ -121,8 +121,8 @@
       var mv = el("div", { class: "ts-block ts-lcard ts-mvp" + (m ? "" : " ts-empty") }, [el("div", { class: "ts-lt" }, [el("span", { class: "ts-ic", text: "★" }), el("span", { class: "ts-h", text: "MVP" }), el("span", { class: "ts-mvp-c", text: cur.name })])]);
       if (m) {
         var init = String(m.name || "?").split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase();
-        var ph = el("div", { class: "ts-mvp-ph" });
-        if (m.photo) { var im = el("img", { src: m.photo, alt: "" }); im.onerror = function () { ph.textContent = init; }; ph.appendChild(im); } else ph.textContent = init;
+        var ph = W.avatarEl ? W.avatarEl(m.name, m.id, m.photo, 56) : el("div", { class: "ts-mvp-ph" });
+        if (!W.avatarEl && m.photo) { var im = el("img", { src: m.photo, alt: "" }); im.onerror = function () { ph.textContent = init; }; ph.appendChild(im); } else if (!W.avatarEl) ph.textContent = init;
         mv.appendChild(el("div", { class: "ts-mvp-row" }, [ph, el("div", null, [el("div", { class: "ts-mvp-name" }, [playerLink(m)]),
           el("div", { class: "ts-muted", text: [m.position, m.number ? "#" + m.number : null, (m.goals || 0) + " goal" + (m.goals === 1 ? "" : "s")].filter(Boolean).join(" · ") })])]));
         if (m.note) mv.appendChild(el("p", { class: "ts-mvp-note", text: "“" + m.note + "”" }));

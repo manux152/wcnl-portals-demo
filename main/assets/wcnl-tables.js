@@ -132,6 +132,7 @@
     });
     if (!league || table.hasAttribute("data-wlt-noform")) return;
     var teamCol = heads.indexOf("team");
+    tagColumns(table);
     if (heads.indexOf("last 5") < 0) {
       var th = document.createElement("th"); th.textContent = "Last 5"; th.className = "wlt-fh " + (hr.cells[hr.cells.length - 1].className || "");
       th.style.textAlign = "center"; hr.appendChild(th);
@@ -152,6 +153,33 @@
     });
   }
 
+  // Phone layout (≤640px): each row becomes a CSS grid, so the key columns can move up front without touching
+  // React's DOM order: Pos | Team | Pts | Last 5 | then the rest (P W D L GF GA GD) to swipe to.
+  function tagColumns(table) {
+    var hr = table.tHead.rows[0], heads = [].map.call(hr.cells, headText), n = heads.length;
+    table.classList.add("wlt-m");
+    var cols = [];
+    heads.forEach(function (h, i) {
+      var role = i === 0 ? "pos" : h === "team" ? "team" : (h === "pts" || h === "points") ? "pts" : h === "last 5" ? "form" : h === "gd" ? "gd" : h === "qualify" ? "q" : "x";
+      var w = role === "pos" ? "34px" : role === "team" ? "var(--wlt-tw,132px)" : role === "pts" ? "42px" : role === "form" ? "124px" : role === "gd" ? "46px" : role === "q" ? "70px" : "38px";
+      var order = role === "pos" ? 1 : role === "team" ? 2 : role === "pts" ? 3 : role === "form" ? 4 : 10 + i;
+      cols.push({ i: i, role: role, w: w, order: order });
+    });
+    var sorted = cols.slice().sort(function (a, b) { return a.order - b.order; });
+    table.style.setProperty("--wlt-cols", sorted.map(function (c) { return c.w; }).join(" "));
+    [].forEach.call(table.rows, function (tr) {
+      [].forEach.call(tr.cells, function (td, i) { var c = cols[i]; if (!c) return; td.setAttribute("data-wlt", c.role); td.style.order = c.order; });
+    });
+    var rest = cols.filter(function (c) { return c.order >= 10; }).map(function (c) { return String(hr.cells[c.i].textContent || "").trim(); }).filter(Boolean);
+    var sc = table.closest(".wlt-scroll");
+    if (sc && rest.length && !sc.previousElementSibling?.classList?.contains("wlt-hint")) {
+      var hint = document.createElement("div"); hint.className = "wlt-hint";
+      hint.innerHTML = '<span class="wlt-hint-ic" aria-hidden="true">⟷</span> Swipe the table for ' + rest.join(" · ");
+      sc.parentNode.insertBefore(hint, sc);
+      sc.addEventListener("scroll", function () { hint.classList.add("wlt-hint-done"); }, { once: true, passive: true });
+    }
+  }
+
   // ------------------------------------------------------------------ home page mini table (grid rows)
   function enhanceGrid(head) {
     var box = head.parentElement; if (!box || box.classList.contains("wlt-gbox-done")) return;
@@ -161,9 +189,14 @@
     // grid/flex parents would otherwise grow to fit the wide rows instead of letting them scroll
     for (var n = box; n && n !== document.body; n = n.parentElement) { var pd = n.parentElement && getComputedStyle(n.parentElement).display; if (pd && /grid|flex/.test(pd)) n.style.minWidth = "0"; }
     rows.forEach(function (r) { r.classList.add("wlt-grow"); });
+    var hdTxt = [].map.call(head.children, function (c) { return String(c.textContent || "").trim().toLowerCase(); });
     if (!head.querySelector(".wlt-fh")) { var h = document.createElement("div"); h.className = "wlt-fh"; h.textContent = "Last 5"; head.appendChild(h); }
     box.style.setProperty("--wlt-bg", bgOf(box));
     var keys = {}; rows.slice(1).forEach(function (r) { if (r.children[1]) keys[norm(teamName(r.children[1]))] = 1; });
+    rows.forEach(function (r) { [].forEach.call(r.children, function (c, i) {
+      var h = c.classList.contains("wlt-fh") || c.classList.contains("wlt-fc") ? "last 5" : hdTxt[i];
+      c.style.setProperty("--wlt-o", i === 0 ? 1 : i === 1 ? 2 : h === "pts" ? 3 : h === "last 5" ? 4 : 10 + i);
+    }); });
     var need = rows.slice(1).filter(function (r) { return r.children[1] && r.getAttribute("data-wlt-k") !== norm(teamName(r.children[1])); });
     if (!need.length) return;
     results().then(function (list) {
@@ -173,6 +206,7 @@
         r.setAttribute("data-wlt-k", k); cell.innerHTML = ""; cell.appendChild(formEl(formFor(k, keys, list)));
       });
     });
+
     var sc = box.closest(".overflow-hidden") || box;
     if (!box.__wltScroll) { box.__wltScroll = 1; box.classList.add("wlt-scroll"); watchScroll(box, box); }
   }
@@ -200,12 +234,38 @@
     "td.wlt-fc,th.wlt-fh{text-align:center!important;white-space:nowrap;padding-left:10px!important;padding-right:10px!important}",
     /* home mini table */
     ".wlt-gwrap{overflow-x:auto}.wlt-gwrap>.wlt-grow{grid-template-columns:30px minmax(150px,1fr) 64px 52px 52px 132px!important;min-width:540px}",
-    ".wlt-gwrap>.wlt-grow>*{grid-column:auto!important}",
+    ".wlt-gwrap>.wlt-grow>*{grid-column:auto!important}table.wlt-m td.wlt-fc,table.wlt-m th.wlt-fh{order:4}",
     ".wlt-gwrap>.wlt-grow>:nth-child(1),.wlt-gwrap>.wlt-grow>:nth-child(2){position:sticky;z-index:2;background:var(--wlt-bg);align-self:stretch;display:flex;align-items:center}",
     ".wlt-gwrap>.wlt-grow>:nth-child(1){left:0;margin-left:-1rem;padding-left:1rem}.wlt-gwrap>.wlt-grow>:nth-child(2){left:30px;min-width:0}",
     ".wlt-gwrap>.wlt-grow>.wlt-fh,.wlt-gwrap>.wlt-grow>.wlt-fc{display:flex;justify-content:center;align-items:center}",
     ".wlt-gwrap.wlt-moved>.wlt-grow>:nth-child(2){box-shadow:6px 0 8px -6px rgba(0,0,0,.35)}",
-    "@media (max-width:640px){table.wlt td:nth-child(2) a,table.wlt td:nth-child(2) span{max-width:150px;overflow:hidden;text-overflow:ellipsis}}"
+    /* ---- phones: slim fixed columns, Pts + Last 5 up front, rest swipes ---- */
+    ".wlt-hint{display:none}",
+    "@media (max-width:640px){" +
+      "table.wlt-m{display:block;width:max-content;min-width:100%}table.wlt-m>thead,table.wlt-m>tbody{display:block}" +
+      "table.wlt-m tr{display:grid;grid-template-columns:var(--wlt-cols);align-items:stretch}" +
+      "table.wlt-m th,table.wlt-m td{display:flex;align-items:center;justify-content:center;padding:9px 4px!important;font-size:13px;min-width:0}" +
+      "table.wlt-m th{font-size:11px;text-transform:uppercase;letter-spacing:.04em}" +
+      "table.wlt-m [data-wlt=pos]{justify-content:flex-start;padding-left:10px!important}table.wlt-m [data-wlt=pos] svg{display:none}" +
+      "table.wlt-m [data-wlt=team]{justify-content:flex-start;left:34px!important;padding-right:6px!important}" +
+      "table.wlt-m [data-wlt=team] .wcnl-ta{width:24px!important;height:24px!important;min-width:24px;font-size:9px!important}" +
+      "table.wlt-m [data-wlt=team]>*{gap:7px!important;min-width:0;max-width:100%}" +
+      "table.wlt-m [data-wlt=team] span,table.wlt-m [data-wlt=team] a:not(.wcnl-ta){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:13px}" +
+      "table.wlt-m td[data-wlt=pts]{font-weight:800;font-size:14px}" +
+
+      "table.wlt-m [data-wlt=form] .wlt-f{width:18px;height:18px}table.wlt-m [data-wlt=form] .wlt-form{gap:3px}" +
+
+      ".wlt-scroll.wlt-more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),rgba(0,0,0,.25));mask-image:linear-gradient(to right,#000 calc(100% - 30px),rgba(0,0,0,.25))}" +
+      "table.wlt-m{--wlt-tw:124px}" +
+      ".wlt-hint{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px;color:#64748b;transition:opacity .4s,max-height .4s;max-height:40px;overflow:hidden}" +
+      ".wlt-hint-ic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#c9a227;color:#0a1f44;font-weight:800;animation:wltNudge 1.6s ease-in-out 3}" +
+      "@keyframes wltNudge{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}" +
+      ".wlt-hint.wlt-hint-done{opacity:0;max-height:0;margin:0}" +
+      ".wlt-gwrap>.wlt-grow{grid-template-columns:26px 124px 42px 124px 56px 46px!important;min-width:418px}" +
+      ".wlt-gwrap>.wlt-grow>:nth-child(2){left:26px}.wlt-gwrap>.wlt-grow .wcnl-ta{width:24px!important;height:24px!important;min-width:24px}" +
+      ".wlt-gwrap>.wlt-grow>*{font-size:13px;order:var(--wlt-o,0)}.wlt-gwrap>.wlt-grow>.wlt-fh,.wlt-gwrap>.wlt-grow>.wlt-fc{order:4}" +
+    "}",
+    "@media (max-width:380px){table.wlt-m{--wlt-tw:108px}}"
   ].join("\n");
 
   var queued = false;

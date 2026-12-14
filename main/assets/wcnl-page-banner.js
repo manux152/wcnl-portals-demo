@@ -25,13 +25,14 @@
     doc: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h7M9 17h7",
     cookie: "M21 12.5A9 9 0 1 1 11.5 3a3 3 0 0 0 4 3.5 3 3 0 0 0 5.5 6zM8.5 9.5h.01M15 15h.01M9 15.5h.01M12 12h.01",
     access: "M12 6.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM4 8.5l8 1.5 8-1.5M12 10v4.5M8.5 21l3.5-6.5 3.5 6.5",
+    info: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7.5h.01",
     star: "M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.5 5.8 21l1.4-7L2 9.3l7-.8z"
   };
   var PAGES = {
     "/community": ["In the community", "community"], "/fixtures": ["Match centre", "calendar"], "/standings": ["League tables", "table"],
     "/teams": ["Clubs", "shield"], "/highlights": ["Watch again", "play"], "/gallery": ["Photos", "image"], "/contact": ["Get in touch", "mail"],
     "/statistics": ["Numbers", "chart"], "/stats": ["Numbers", "chart"], "/squad": ["The squad", "people"], "/staff": ["Behind the team", "clipboard"],
-    "/venue": ["Home ground", "pin"], "/privacy": ["Legal", "shield"], "/terms": ["Legal", "doc"], "/cookies": ["Legal", "cookie"], "/accessibility": ["For everyone", "access"]
+    "/venue": ["Home ground", "pin"], "/privacy": ["Legal", "shield"], "/terms": ["Legal", "doc"], "/cookies": ["Legal", "cookie"], "/accessibility": ["For everyone", "access"], "/about": ["Our league", "info"]
   };
   function iconUrl(d) {
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>';
@@ -45,7 +46,7 @@
       if (!wrap || h.closest("header, nav, footer, [role=dialog]") || wrap.classList.contains("wpb")) continue;
       if (!/\btext-(4xl|5xl)\b/.test(h.className)) continue;
       var kids = wrap.children; if (kids[0] !== h || kids.length > 2 || (kids[1] && kids[1].tagName !== "P")) continue;
-      var c = conf || [(window.WCNL && WCNL.brand && WCNL.brand().name) || "Western Conference", "star"];
+      var c = conf || [(window.WCNL && WCNL.brand && WCNL.brand().site_name) || "Western Conference", "star"];
       wrap.classList.add("wpb"); h.setAttribute("data-kicker", c[0]);
       wrap.style.setProperty("--wpb-icon", iconUrl(I[c[1]] || I.star));
       css();

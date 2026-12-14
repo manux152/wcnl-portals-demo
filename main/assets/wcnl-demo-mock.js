@@ -311,17 +311,95 @@
     var rows = trList(true, { team: +(q.get("team_id") || 0), type: q.get("type") || "" });
     return { success: true, data: { moves: rows, settings: st.settings, stats: trStats(trList(true, {})) } };
   }
+  function trWinNow(s) {
+    if (!s || s.window_open === false) return false;
+    var d = new Date().toISOString().slice(0, 10);
+    return !(s.window_start && d < s.window_start) && !(s.window_end && d > s.window_end);
+  }
+  // ---- Payments (admin /payments) ----
+  var PY_KEY = "wcnl-demo-payments", PY = null;
+  function pyStore() {
+    if (PY) return PY;
+    try { PY = JSON.parse(localStorage.getItem(PY_KEY) || "null"); } catch (e) { PY = null; }
+    if (PY && PY.v === 1) return PY;
+    PY = { v: 1, seq: 0, txSeq: 0, rows: [], tx: [], settings: { registration_fee: 15000, instructions: "Pay to Paybill 123456 (demo), account = your team name.", mpesa: { enabled: false, env: "sandbox", shortcode: "", type: "paybill", account: "WCNL", has_key: false, has_passkey: false } } };
+    var due = function (n) { return new Date(Date.now() + n * 864e5).toISOString().slice(0, 10); };
+    teams.slice(0, 20).forEach(function (t, i) {
+      var r = { id: ++PY.seq, kind: "registration", team_id: t.id, player_id: null, title: "Registration 2027", amount: 15000, paid: 0, due_date: due(i % 3 === 0 ? -5 : 25), status: "unpaid", note: "", source: "", created_at: due(-20) };
+      PY.rows.push(r);
+      if (i % 3 === 1) { PY.tx.push({ id: ++PY.txSeq, payment_id: r.id, amount: 15000, method: "mpesa", reference: "QF" + (1000000 + i * 7919).toString(36).toUpperCase().slice(0, 8), paid_on: due(-3), note: "", state: "ok", who: "Demo Admin", at: due(-3) }); }
+      if (i % 3 === 2) { PY.tx.push({ id: ++PY.txSeq, payment_id: r.id, amount: 5000, method: "cash", reference: "", paid_on: due(-8), note: "", state: "ok", who: "Demo Admin", at: due(-8) }); }
+    });
+    [[0, "Dissent", 2000], [3, "Late team sheet", 1000], [7, "Violent conduct", 5000]].forEach(function (x, i) {
+      var p = players[x[0] * 9] || players[0];
+      PY.rows.push({ id: ++PY.seq, kind: "fine", team_id: p.team_id, player_id: p.id, title: "Fine: " + x[1] + " (" + p.name + ")", amount: x[2], paid: 0, due_date: due(i === 2 ? -2 : 10), status: "unpaid", note: "Created from Disciplinary", source: "disc:" + (i + 1), created_at: due(-4) });
+    });
+    PY.rows.forEach(pyRefresh); return PY;
+  }
+  function pySave() { try { localStorage.setItem(PY_KEY, JSON.stringify(PY)); } catch (e) {} }
+  function pyRefresh(r) { var paid = PY.tx.filter(function (x) { return x.payment_id === r.id && x.state === "ok"; }).reduce(function (s2, x) { return s2 + x.amount; }, 0);
+    r.paid = paid; if (r.status !== "waived") r.status = paid <= 0 ? "unpaid" : paid >= r.amount ? "paid" : "part"; }
+  function pyRow(r) { var t = teams.filter(function (x) { return x.id === r.team_id; })[0], p = players.filter(function (x) { return x.id === r.player_id; })[0], d = new Date().toISOString().slice(0, 10);
+    return { id: r.id, kind: r.kind, team_id: r.team_id, team: t ? t.name : "", player_id: r.player_id, player: p ? p.name : "", title: r.title, amount: r.amount, paid: r.paid,
+      balance: r.status === "waived" ? 0 : Math.max(0, r.amount - r.paid), due_date: r.due_date, status: r.status, overdue: r.status !== "paid" && r.status !== "waived" && !!r.due_date && r.due_date < d, note: r.note, source: r.source, created_at: r.created_at }; }
+  function paymentsApi(act, init, q) {
+    var st = pyStore(), b = bodyOf(init), get = function (id) { return st.rows.filter(function (r) { return r.id === +id; })[0]; };
+    if (act === "meta") return { success: true, data: { teams: teams.map(function (t) { return { id: t.id, name: t.name }; }).sort(function (a, c) { return a.name.localeCompare(c.name); }), settings: st.settings, manage: true, ownTeam: null, curl: true, callback_https: true } };
+    if (act === "list") {
+      var s0 = q.get("status") || "", k = q.get("kind") || "", tid = +(q.get("team_id") || 0), qq = (q.get("q") || "").toLowerCase();
+      var rows = st.rows.map(pyRow).filter(function (r) { return (s0 === "open" ? (r.status === "unpaid" || r.status === "part") : !s0 || r.status === s0) && (!k || r.kind === k) && (!tid || r.team_id === tid) && (!qq || (r.title + " " + r.team + " " + r.player).toLowerCase().indexOf(qq) >= 0); });
+      var ord = { unpaid: 0, part: 1, paid: 2, waived: 3 }; rows.sort(function (a, c) { return ord[a.status] - ord[c.status] || String(a.due_date || "9").localeCompare(String(c.due_date || "9")) || c.id - a.id; });
+      var all = st.rows.map(pyRow), open = all.filter(function (r) { return r.status === "unpaid" || r.status === "part"; });
+      return { success: true, data: { rows: rows, totals: { outstanding: open.reduce(function (s2, r) { return s2 + r.balance; }, 0), collected: all.reduce(function (s2, r) { return s2 + r.paid; }, 0), open_items: open.length, overdue: open.filter(function (r) { return r.overdue; }).length } } };
+    }
+    if (act === "history") { var h = get(q.get("id")); if (!h) return { success: false, message: "Charge not found", _status: 404 };
+      return { success: true, data: { charge: pyRow(h), tx: st.tx.filter(function (x) { return x.payment_id === h.id; }).sort(function (a, c) { return c.id - a.id; }) } }; }
+    if (act === "settings") { var m = b.mpesa || {}, om = st.settings.mpesa;
+      st.settings = { registration_fee: +b.registration_fee || 0, instructions: String(b.instructions || ""), mpesa: { enabled: !!m.enabled, env: m.env === "live" ? "live" : "sandbox", shortcode: String(m.shortcode || "").replace(/\D/g, ""), type: m.type === "till" ? "till" : "paybill", account: m.account || "WCNL",
+        has_key: m.clear_keys ? false : om.has_key || !!(m.consumer_key && m.consumer_secret), has_passkey: m.clear_keys ? false : om.has_passkey || !!m.passkey } };
+      if (m.clear_keys) st.settings.mpesa.enabled = false; pySave(); return { success: true, data: st.settings, message: "Saved" }; }
+    if (act === "charge") {
+      if (!+b.team_id && !+b.player_id) return { success: false, message: "Choose who the charge is for.", _status: 422 };
+      if (!String(b.title || "").trim()) return { success: false, message: "Give the charge a name, e.g. \"Registration 2027\".", _status: 422 };
+      if (!(+b.amount > 0)) return { success: false, message: "Enter an amount in KSh.", _status: 422 };
+      var r = get(b.id); if (!r) { r = { id: ++st.seq, status: "unpaid", paid: 0, source: "", created_at: new Date().toISOString() }; st.rows.push(r); }
+      r.kind = b.kind || "other"; r.team_id = +b.team_id || null; r.player_id = +b.player_id || null; r.title = String(b.title).trim().slice(0, 160); r.amount = Math.round(+b.amount); r.due_date = b.due_date || null; r.note = b.note || "";
+      pyRefresh(r); pySave(); return { success: true, data: pyRow(r), message: "Saved" }; }
+    if (act === "bill") { var made = 0, skip = 0;
+      if (!String(b.title || "").trim() || !(+b.amount > 0)) return { success: false, message: "Enter a name and an amount.", _status: 422 };
+      (b.team_ids || []).forEach(function (t) { if (st.rows.some(function (r) { return r.team_id === +t && r.kind === "registration" && r.title === b.title; })) { skip++; return; }
+        st.rows.push({ id: ++st.seq, kind: "registration", team_id: +t, player_id: null, title: b.title, amount: Math.round(+b.amount), paid: 0, due_date: b.due_date || null, status: "unpaid", note: "", source: "", created_at: new Date().toISOString() }); made++; });
+      pySave(); return { success: true, data: { created: made, skipped: skip }, message: "Billed " + made + " team" + (made === 1 ? "" : "s") + (skip ? " (" + skip + " already billed)" : "") }; }
+    if (act === "pay") { var c = get(b.payment_id); if (!c) return { success: false, message: "Charge not found", _status: 404 };
+      if (!(+b.amount > 0)) return { success: false, message: "Enter the amount received.", _status: 422 };
+      if (b.method === "mpesa" && b.reference && !/^[A-Z0-9]{8,12}$/i.test(b.reference)) return { success: false, message: "An M-Pesa code looks like QFT4ABC123 (letters and numbers).", _status: 422 };
+      if (b.reference && st.tx.some(function (x) { return x.reference === String(b.reference).toUpperCase() && x.state === "ok"; })) return { success: false, message: "Reference " + b.reference + " has already been recorded.", _status: 409 };
+      st.tx.push({ id: ++st.txSeq, payment_id: c.id, amount: Math.round(+b.amount), method: b.method || "cash", reference: String(b.reference || "").toUpperCase(), paid_on: b.paid_on || new Date().toISOString().slice(0, 10), note: "", state: "ok", who: "Demo Admin", at: new Date().toISOString() });
+      pyRefresh(c); pySave(); return { success: true, data: pyRow(c), message: "Payment recorded" }; }
+    if (act === "undo") { var tx = st.tx.filter(function (x) { return x.id === +b.tx_id; })[0]; if (!tx) return { success: false, message: "Payment not found", _status: 404 };
+      st.tx = st.tx.filter(function (x) { return x !== tx; }); var c2 = get(tx.payment_id); pyRefresh(c2); pySave(); return { success: true, data: pyRow(c2), message: "Payment removed" }; }
+    if (act === "waive") { var c3 = get(b.id); if (!c3) return { success: false, message: "Charge not found", _status: 404 }; c3.status = b.waive ? "waived" : "unpaid"; if (!b.waive) pyRefresh(c3); pySave(); return { success: true, data: pyRow(c3), message: b.waive ? "Charge waived" : "Charge restored" }; }
+    if (act === "delete") { st.rows = st.rows.filter(function (r) { return r.id !== +b.id; }); st.tx = st.tx.filter(function (x) { return x.payment_id !== +b.id; }); pySave(); return { success: true, data: { id: +b.id }, message: "Charge deleted" }; }
+    if (act === "import_fines") return { success: true, data: { created: 0 }, message: "No new fines to add" };
+    if (act === "stk") return { success: false, message: "Demo only: M-Pesa prompts are not sent from the demo.", _status: 422 };
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
   function transfersAdmin(act, init, q) {
     var st = trStore(), b = bodyOf(init);
-    if (act === "meta") return { success: true, data: { teams: teams.map(function (t) { return { id: t.id, name: t.name, logo: t.logo_url || "" }; }).sort(function (a, c) { return a.name.localeCompare(c.name); }), settings: st.settings, ownTeam: null, types: ["transfer", "loan", "arrival", "youth", "free_agent", "return", "farewell"] } };
+    if (act === "meta") return { success: true, data: { teams: teams.map(function (t) { return { id: t.id, name: t.name, logo: t.logo_url || "" }; }).sort(function (a, c) { return a.name.localeCompare(c.name); }), settings: st.settings, window_now: trWinNow(st.settings), ownTeam: null, types: ["transfer", "loan", "arrival", "youth", "free_agent", "return", "farewell"] } };
     if (act === "players") return { success: true, data: players.filter(function (p) { return p.team_id === +q.get("team_id"); }).map(function (p) { return { id: p.id, name: p.name, position: p.position }; }) };
     if (act === "list") { var rows = trList(false, { team: +(q.get("team_id") || 0), type: q.get("type") || "" }); return { success: true, data: { moves: rows, stats: trStats(rows) } }; }
-    if (act === "settings") { st.settings = { window_open: !!b.window_open, window_start: b.window_start || "", window_end: b.window_end || "", title: b.title || "Transfer Centre", intro: b.intro || "" }; trSave(); return { success: true, data: st.settings }; }
+    if (act === "settings") { st.settings = { window_open: !!b.window_open, window_start: b.window_start || "", window_end: b.window_end || "", enforce_window: b.enforce_window !== false, title: b.title || "Transfer Centre", intro: b.intro || "" }; trSave(); return { success: true, data: st.settings }; }
     if (act === "delete") { st.rows = st.rows.filter(function (r) { return r.id !== +b.id; }); trSave(); return { success: true, data: { id: +b.id } }; }
     if (act === "save") {
       var pl = players.filter(function (p) { return p.id === +b.player_id; })[0], name = String(b.player_name || (pl ? pl.name : "")).trim();
       if (!name) return { success: false, message: "Enter the player's name" };
       if (!+b.to_team_id && !b.to_label && b.type !== "farewell") return { success: false, message: "Choose the team the player is joining" };
+      if (st.settings.enforce_window !== false && (b.type === "transfer" || b.type === "loan") && b.status !== "cancelled" && !trWinNow(st.settings)) {
+        var prev0 = st.rows.filter(function (r) { return r.id === +b.id; })[0];
+        if ((!prev0 || (prev0.type !== "transfer" && prev0.type !== "loan") || (b.status === "confirmed" && prev0.status !== "confirmed")) && !b.override_window)
+          return { success: false, code: "window_closed", message: "The transfer window is closed. Tick \u201cAllow outside the window\u201d to record it anyway as a league decision.", _status: 409 };
+      }
       var old = st.rows.filter(function (r) { return r.id === +b.id; })[0];
       var r = { id: old ? old.id : ++st.seq, player_id: pl ? pl.id : null, player_name: name, position: b.position || (pl ? pl.position : ""), type: b.type, from_team_id: +b.from_team_id || null, from_label: b.from_label || "",
         to_team_id: +b.to_team_id || null, to_label: b.to_label || (b.type === "farewell" ? "A new chapter abroad" : ""), date: b.date || edNow().slice(0, 10), loan_until: b.type === "loan" ? b.loan_until || null : null, status: b.status, story: b.story || "",
@@ -440,7 +518,7 @@
       var list = fl.filter(function (f) { return (!qq || (f.homeTeam.name + " " + f.awayTeam.name).toLowerCase().indexOf(qq) >= 0) && (!cid || f.competition_id === cid); })
         .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id; }).slice(0, +(q.get("limit") || 60));
       return { success: true, data: list.map(function (f) { var ev = mockEvents(f).goals; return { id: f.id, date: f.date, home: f.homeTeam.name, away: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore,
-        competition: f.division, goals: ev.length, assists: ev.filter(function (g) { return g.assistId; }).length }; }) };
+        competition: f.division, goals: ev.length, assists: ev.filter(function (g) { return g.assistId; }).length, yellows: mockCards(f).filter(function (c) { return c.type === "yellow"; }).length, reds: mockCards(f).filter(function (c) { return c.type === "red"; }).length }; }) };
     }
     var fid = act === "save" ? +(bodyOf(init).fixture_id || 0) : +(q.get("id") || 0), f = fl.filter(function (x) { return x.id === fid; })[0];
     if (!f) return { success: false, message: "Match not found", _status: 404 };
@@ -453,10 +531,35 @@
         if (aid && ids[side].indexOf(aid) < 0) return { success: false, message: "An assist must come from the scoring team (" + (side === "home" ? f.homeTeam.name : f.awayTeam.name) + ").", _status: 422 };
         if (aid && aid === pid) return { success: false, message: "A player can't assist their own goal.", _status: 422 };
         rows.push({ id: +g.id || 0, team: side, player_id: pid || null, minute: Math.max(0, Math.min(130, +g.minute || 0)), assist_player_id: aid || null }); }
-      GOAL_OV[fid] = rows; try { localStorage.setItem("wcnl:demoGoals", JSON.stringify(GOAL_OV)); } catch (e) {}
+      if (b.goals) { GOAL_OV[fid] = rows; try { localStorage.setItem("wcnl:demoGoals", JSON.stringify(GOAL_OV)); } catch (e) {} }
+      if (b.cards) {
+        for (var ci = 0; ci < b.cards.length; ci++) { var cc = b.cards[ci], cs = cc.team === "away" ? "away" : "home";
+          if (!+cc.player_id) return { success: false, message: "Choose the player for every card.", _status: 422 };
+          if (ids[cs].indexOf(+cc.player_id) < 0) return { success: false, message: "A booked player isn't in the " + (cs === "home" ? f.homeTeam.name : f.awayTeam.name) + " squad.", _status: 422 }; }
+        CARD_OV[fid] = b.cards.map(function (c, i) { return { id: +c.id || fid * 100 + 70 + i, team: c.team === "away" ? "away" : "home", minute: Math.max(0, Math.min(130, +c.minute || 0)), player_id: +c.player_id, type: c.type === "red" ? "red" : "yellow", reason: String(c.reason || "").slice(0, 200) }; });
+        try { localStorage.setItem("wcnl:demoCards", JSON.stringify(CARD_OV)); } catch (e) {}
+      }
     }
     return { success: true, message: act === "save" ? "Saved" : null, data: { fixture: { id: f.id, date: f.date, home: f.homeTeam.name, away: f.awayTeam.name, homeScore: f.homeScore, awayScore: f.awayScore },
-      goals: mockEvents(f).goals.map(function (g) { return { id: g.id, team: g.side, minute: g.minute, player_id: g.playerId, assist_player_id: g.assistId || null }; }), squads: { home: home, away: away } } };
+      goals: mockEvents(f).goals.map(function (g) { return { id: g.id, team: g.side, minute: g.minute, player_id: g.playerId, assist_player_id: g.assistId || null }; }), cards: mockCards(f), squads: { home: home, away: away },
+      bans: act === "save" && (bodyOf(init).cards || []).some(function (c) { return c.type === "red"; }) ? "Created 1 match ban from cards" : null } };
+  }
+  var CARD_OV = {}; try { CARD_OV = JSON.parse(localStorage.getItem("wcnl:demoCards") || "{}") || {}; } catch (e) {}
+  function mockCards(f) {
+    if (CARD_OV[f.id]) return CARD_OV[f.id];
+    return mockEvents(f).cards.map(function (c, i) { return { id: f.id * 100 + 70 + i, team: c.side, minute: c.minute, player_id: c.playerId, type: c.card, reason: c.card === "red" ? "Serious foul play" : "" }; });
+  }
+  function cardsSummary() {
+    var pl = {}, tm = {}, tot = { yellow: 0, red: 0 };
+    fixtures.filter(function (f) { return f.status === "completed"; }).forEach(function (f) {
+      mockCards(f).forEach(function (c) {
+        var p = players.filter(function (x) { return x.id === c.player_id; })[0]; if (!p) return;
+        var t = c.team === "away" ? f.awayTeam.name : f.homeTeam.name, k = c.type === "red" ? "red" : "yellow"; tot[k]++;
+        if (!pl[p.id]) pl[p.id] = { id: p.id, name: p.name, team: t, position: p.position, yellow: 0, red: 0 }; pl[p.id][k]++;
+        if (!tm[t]) tm[t] = { name: t, yellow: 0, red: 0, fair: 0 }; tm[t][k]++; tm[t].fair += k === "red" ? 3 : 1;
+      });
+    });
+    return { success: true, data: { totals: tot, players: Object.keys(pl).map(function (k) { return pl[k]; }), teams: Object.keys(tm).map(function (k) { return tm[k]; }) } };
   }
   function mockEvents(mf) {
     function squad(tid) { return players.filter(function (p) { return p.team_id === tid; }); }
@@ -467,7 +570,7 @@
         for (var g = 0; g < x[2]; g++) { var p = sq[(g + mf.id) % sq.length]; goals.push({ playerId: p.id, player: p.name, teamId: x[1], side: x[0], minute: 9 + ((g * 23 + mf.id * 7 + si * 11) % 80), type: g === 1 && si === 0 ? "penalty" : "regular" }); }
         var cp = sq[(mf.id + si) % sq.length]; cards.push({ playerId: cp.id, player: cp.name, teamId: x[1], side: x[0], card: "yellow", minute: 30 + ((mf.id * 13 + si * 17) % 55) });
       });
-      if (mf.id % 2) { var rp = squad(mf.away_team_id)[1]; cards.push({ playerId: rp.id, player: rp.name, teamId: mf.away_team_id, side: "away", card: "red", minute: 78 }); }
+      if (mf.id % 7 === 3) { var rsq = squad(mf.away_team_id), rp = rsq[(mf.id >> 1) % rsq.length]; cards.push({ playerId: rp.id, player: rp.name, teamId: mf.away_team_id, side: "away", card: "red", minute: 78 }); }
       goals.forEach(function (g, i) { g.id = mf.id * 100 + i; var ap = demoAssist(g, mf, g.teamId); if (ap) { g.assistId = ap.id; g.assist = ap.name; } });
       var ov = GOAL_OV[mf.id];
       if (ov) goals = ov.map(function (o, i) {
@@ -680,16 +783,16 @@
   function demoMedia() { return demoExtras().media || { fit: "contain", banners: "cover", hover_zoom: false }; }
   function demoFooter() { return demoExtras().footer || { enabled: true, image: DEMO_LOGO, title: "Western Conference", motto: "One league. One community.", vision: "Growing football across the west, from grassroots to the top flight, with fair play at the heart of every match.", layout: "left" }; }
   // ---- Automations (admin /automations) ----
-  var AU_JOBS = [["league_tables","Rebuild league tables","Results","Recalculates every league table (played, won, drawn, lost, goals, points) from all completed results, so corrected or deleted scores are always reflected.",true],["player_totals","Player goals and assists","Results","Counts each player's goals and assists from the goal events entered for matches (Goals & Assists page) and updates their season totals.",true],["suspensions","Suspensions served","Discipline","Counts the matches a suspended player's team has played since the ban and lowers \"matches remaining\". When it reaches 0 the ban is marked completed.",true],["match_reports","Automatic match reports","News","When a result is entered, writes a short \"Full time\" news story with the score and scorers. Choose to publish straight away or keep as a draft to check first.",true],["missing_results","Missing result alerts","Results","Lists matches that finished more than 3 hours ago without a score on this page and emails admins once a day if Email Center is on.",true],["transfer_window","Transfer window open/close","Transfers","Opens the transfer window on its start date and closes it on its end date (dates set in Transfers Desk).",true],["loan_returns","Loan returns","Transfers","When a loan's end date passes, moves the player back to their parent club and records it.",true],["email_scheduled","Fixture reminders and result emails","Email","Sends the Email Center reminder before kick-off and the full-time result email to team managers and coaches (each also has its own switch in Email Center).",true],["housekeeping","Housekeeping","System","Removes expired sign-in codes, automation logs older than 30 days and email logs older than 180 days.",true]], AU_KEY = "wcnl-demo-automations", AU = null;
+  var AU_JOBS = [["league_tables","Rebuild league tables","Results","Recalculates every league table (played, won, drawn, lost, goals, points) from all completed results, so corrected or deleted scores are always reflected.",true],["player_totals","Player goals and assists","Results","Counts each player's goals and assists from the goal events entered for matches (Goals & Assists page) and updates their season totals.",true],["card_bans","Card suspensions","Discipline","Creates a match ban automatically for every red card, and for every set of yellow cards a player reaches this season (limits below). Cards are entered on the Goals, Assists & Cards page or by officials.",true],["suspensions","Suspensions served","Discipline","Counts the matches a suspended player's team has played since the ban and lowers \"matches remaining\". When it reaches 0 the ban is marked completed.",true],["fines_to_payments","Fines to Payments","Payments","Every fine given in Disciplinary becomes a charge on the Payments page (due in 14 days), so it can be tracked until it is paid.",true],["match_reports","Automatic match reports","News","When a result is entered, writes a short \"Full time\" news story with the score and scorers. Choose to publish straight away or keep as a draft to check first.",true],["missing_results","Missing result alerts","Results","Lists matches that finished more than 3 hours ago without a score on this page and emails admins once a day if Email Center is on.",true],["transfer_window","Transfer window open/close","Transfers","Opens the transfer window on its start date and closes it on its end date (dates set in Transfers Desk).",true],["loan_returns","Loan returns","Transfers","When a loan's end date passes, moves the player back to their parent club and records it.",true],["email_scheduled","Fixture reminders and result emails","Email","Sends the Email Center reminder before kick-off and the full-time result email to team managers and coaches (each also has its own switch in Email Center).",true],["housekeeping","Housekeeping","System","Removes expired sign-in codes, automation logs older than 30 days and email logs older than 180 days.",true]], AU_KEY = "wcnl-demo-automations", AU = null;
   var AU_SAMPLE = { league_tables: [6, "Updated 6 table rows"], player_totals: [4, "Updated 4 players' goals/assists"], suspensions: [1, "1 ban served and completed, 2 counting down"],
     match_reports: [2, "Published 2 match reports"], missing_results: [0, "Every finished match has a score"], transfer_window: [0, "Transfer window is already correct"],
-    loan_returns: [0, "No loans have ended"], email_scheduled: [0, "Email Center sending is off"], housekeeping: [12, "Cleared 12 old log rows and codes"] };
+    loan_returns: [0, "No loans have ended"], card_bans: [2, "Created 2 match bans from cards"], fines_to_payments: [1, "Added 1 fine to Payments"], email_scheduled: [0, "Email Center sending is off"], housekeeping: [12, "Cleared 12 old log rows and codes"] };
   function auStore() {
     if (AU) return AU;
     try { AU = JSON.parse(localStorage.getItem(AU_KEY) || "null"); } catch (e) { AU = null; }
-    if (AU && AU.v === 1) return AU;
+    if (AU && AU.v === 2) return AU;
     var jobs = {}; AU_JOBS.forEach(function (j) { jobs[j[0]] = { enabled: j[4] }; });
-    AU = { v: 1, settings: { enabled: true, traffic: true, interval: 10, report_mode: "publish", report_days: 3, jobs: jobs }, state: { last_run: Math.floor(Date.now() / 1000) - 420, last_source: "traffic", missing: 0 }, log: [] };
+    AU = { v: 2, settings: { enabled: true, traffic: true, interval: 10, report_mode: "publish", report_days: 3, card_yellow_limit: 5, card_yellow_ban: 1, card_red_ban: 1, jobs: jobs }, state: { last_run: Math.floor(Date.now() / 1000) - 420, last_source: "traffic", missing: 0 }, log: [] };
     var t = Date.now() - 420000;
     AU_JOBS.forEach(function (j, i) { var x = AU_SAMPLE[j[0]] || [0, "Done"]; AU.log.push({ job: j[0], source: "traffic", ok: 1, changed: x[0], message: x[1], ms: 20 + i * 7, created_at: new Date(t - i * 900).toISOString() }); });
     [["match_reports", 1, "Published 1 match report", 26], ["league_tables", 3, "Updated 3 table rows", 26], ["player_totals", 2, "Updated 2 players' goals/assists", 26], ["housekeeping", 30, "Cleared 30 old log rows and codes", 50]].forEach(function (x) {
@@ -702,7 +805,7 @@
     AU_JOBS.forEach(function (j) {
       if (only ? only !== j[0] : !(st.settings.jobs[j[0]] || {}).enabled) return;
       var msg = { league_tables: "All tables already match the results", player_totals: "All player totals already match", suspensions: "No bans changed", match_reports: "No new results to report",
-        missing_results: "Every finished match has a score", transfer_window: "Transfer window is already correct", loan_returns: "No loans have ended", email_scheduled: "Email Center sending is off", housekeeping: "Nothing to clear" }[j[0]] || "Done";
+        missing_results: "Every finished match has a score", transfer_window: "Transfer window is already correct", loan_returns: "No loans have ended", card_bans: "No new card suspensions", fines_to_payments: "No new fines", email_scheduled: "Email Center sending is off", housekeeping: "Nothing to clear" }[j[0]] || "Done";
       out[j[0]] = { ok: true, changed: 0, message: msg };
       st.log.unshift({ job: j[0], source: "admin", ok: 1, changed: 0, message: msg, ms: 12, created_at: now });
     });
@@ -716,6 +819,7 @@
       ["enabled", "traffic"].forEach(function (k) { if (k in b) st.settings[k] = !!b[k]; });
       if (b.interval) st.settings.interval = Math.max(5, Math.min(240, +b.interval || 10));
       if (b.report_mode === "publish" || b.report_mode === "draft") st.settings.report_mode = b.report_mode;
+      ["card_yellow_limit", "card_yellow_ban", "card_red_ban"].forEach(function (k) { if (b[k]) st.settings[k] = +b[k]; });
       if (b.report_days) st.settings.report_days = Math.max(1, Math.min(14, +b.report_days || 3));
       if (b.jobs) Object.keys(b.jobs).forEach(function (k) { if (st.settings.jobs[k]) st.settings.jobs[k] = { enabled: !!b.jobs[k].enabled }; });
       auSave(); return { success: true, data: st.settings, message: "Saved" };
@@ -912,7 +1016,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1085,7 +1189,7 @@
             for (var g = 0; g < x[2]; g++) { var p = sq[(g + mf.id) % sq.length]; goals.push({ playerId: p.id, player: p.name, side: x[0], minute: 9 + ((g * 23 + mf.id * 7 + si * 11) % 80), type: g === 1 && si === 0 ? "penalty" : "regular" }); }
             var cp = sq[(mf.id + si) % sq.length]; cards.push({ playerId: cp.id, player: cp.name, side: x[0], card: "yellow", minute: 30 + ((mf.id * 13 + si * 17) % 55) });
           });
-          if (mf.id % 2) { var rp = squad(mf.away_team_id)[1]; cards.push({ playerId: rp.id, player: rp.name, side: "away", card: "red", minute: 78 }); }
+          if (mf.id % 7 === 3) { var rsq = squad(mf.away_team_id), rp = rsq[(mf.id >> 1) % rsq.length]; cards.push({ playerId: rp.id, player: rp.name, side: "away", card: "red", minute: 78 }); }
           goals.sort(function (a, b) { return a.minute - b.minute; }); cards.sort(function (a, b) { return a.minute - b.minute; });
         }
         var pair = [mf.home_team_id, mf.away_team_id];
@@ -1101,6 +1205,8 @@
       case "photo_albums.php": return photoAlbums(q.get("action") || "list", init, q);
       case "automations.php": return automationsApi(q.get("action") || "overview", init);
       case "automations_tick.php": return { success: true, ran: false };
+      case "cards.php": return cardsSummary();
+      case "payments.php": return paymentsApi(q.get("action") || "list", init, q);
       case "transfers_admin.php": return transfersAdmin(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);

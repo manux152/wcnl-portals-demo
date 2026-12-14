@@ -62,11 +62,11 @@
   var CATS = {
     players: [
       ["goals", "Goals", "goals"], ["assists", "Assists", "assists"], ["ga", "Goals + assists", "G+A"],
-      ["def", "Defenders", "G+A"], ["mid", "Midfielders", "G+A"], ["gk", "Goalkeepers", "clean sheets"]
+      ["def", "Defenders", "G+A"], ["mid", "Midfielders", "G+A"], ["gk", "Goalkeepers", "clean sheets"], ["cards", "Cards", "cards"]
     ],
     teams: [
       ["points", "Points", "pts"], ["gf", "Most goals", "goals"], ["ga", "Best defence", "conceded"],
-      ["gd", "Goal difference", "GD"], ["wins", "Wins", "wins"], ["form", "Form", "last 5"]
+      ["gd", "Goal difference", "GD"], ["wins", "Wins", "wins"], ["form", "Form", "last 5"], ["fair", "Fair play", "points"]
     ],
     records: [
       ["bigwin", "Biggest wins", ""], ["high", "Highest scoring", ""], ["unbeaten", "Unbeaten runs", "games"], ["streak", "Winning streaks", "wins"]
@@ -83,11 +83,19 @@
     root.innerHTML = '<div class="wst-load"><span class="sp"></span>Loading the numbers…</div>';
 
     Promise.all([api("/stats.php"), api("/season_leaders.php"), api("/standings.php"), api("/fixtures.php?action=list&type=results&limit=1000"),
-      api("/players.php?action=list&type=top_scorers&limit=500"), api("/players.php?action=list&type=top_assists&limit=500"), api("/player_profile.php?action=list")]).then(function (r) {
+      api("/players.php?action=list&type=top_scorers&limit=500"), api("/players.php?action=list&type=top_assists&limit=500"), api("/player_profile.php?action=list"), api("/cards.php")]).then(function (r) {
       var stats = dat(r[0]) || {}, lead = dat(r[1]) || {}, table = dat(r[2]) || [], res = dat(r[3]) || [];
       if (!Array.isArray(stats.players) || !stats.players.length) stats.players = mergePlayers(dat(r[4]), dat(r[5]), dat(r[6]));
       if (!Array.isArray(table)) table = []; if (!Array.isArray(res)) res = [];
       var D = prepare(stats, table, res);
+      var cd = dat(r[7]) || {}; D.cards = cd; D.teamCards = {};
+      (cd.teams || []).forEach(function (t) { D.teamCards[t.name] = t; });
+      (cd.players || []).forEach(function (c) {
+        var p = D.players.filter(function (x) { return c.id != null && x.id == c.id; })[0] || D.players.filter(function (x) { return norm(x.name) === norm(c.name); })[0];
+        if (!p) { p = { id: c.id, name: c.name, team: c.team, pos: c.position || "", photo: "", goals: 0, assists: 0, apps: 0, div: D.divOf[c.team] || "" }; D.players.push(p); }
+        p.yellow = num(c.yellow); p.red = num(c.red);
+      });
+      if (cd.totals && !num(stats.yellowCards) && !num(stats.redCards)) { stats.yellowCards = num(cd.totals.yellow); stats.redCards = num(cd.totals.red); }
       root.innerHTML = "";
       root.appendChild(summary(stats, D));
       var ld = leaders(lead); if (ld) root.appendChild(ld);
@@ -202,6 +210,9 @@
         var re = cat === "def" ? /def|back/i : cat === "mid" ? /mid/i : null;
         out = ps.filter(function (p) { return (!re || re.test(p.pos)) && p.goals + p.assists > 0; }).sort(function (a, b) { return (b.goals + b.assists) - (a.goals + a.assists) || b.goals - a.goals; })
           .map(function (p) { return P(p, p.goals + p.assists, p.goals + " G · " + p.assists + " A"); });
+      } else if (cat === "cards") {
+        out = ps.filter(function (p) { return (p.yellow || 0) + (p.red || 0) > 0; }).sort(function (a, b) { return (b.red * 3 + b.yellow) - (a.red * 3 + a.yellow) || b.red - a.red; })
+          .map(function (p) { return P(p, (p.yellow || 0) + (p.red || 0), (p.yellow || 0) + " yellow · " + (p.red || 0) + " red"); });
       } else if (cat === "gk") {
         out = Object.keys(D.gkTeam).filter(function (t) { return !div || D.divOf[t] === div; }).map(function (t) { var p = D.gkTeam[t]; return P(p, D.cs[t] || 0, "Team clean sheets"); })
           .filter(function (x) { return x.value > 0; }).sort(function (a, b) { return b.value - a.value; });
@@ -215,12 +226,12 @@
           gf: num(t.goalsFor != null ? t.goalsFor : t.goals_for), ga: num(t.goalsAgainst != null ? t.goalsAgainst : t.goals_against), pts: num(t.points), form: f,
           fp: f.split("").reduce(function (s, c) { return s + (c === "W" ? 3 : c === "D" ? 1 : 0); }, 0) };
       });
-      ts.forEach(function (t) { t.gd = t.gf - t.ga; });
-      var key = { points: function (t) { return [t.pts, t.gd, t.gf]; }, gf: function (t) { return [t.gf, t.gd]; }, ga: function (t) { return [-t.ga, t.gd]; }, gd: function (t) { return [t.gd, t.gf]; }, wins: function (t) { return [t.w, t.pts]; }, form: function (t) { return [t.fp, t.gd]; } }[cat];
+      ts.forEach(function (t) { t.gd = t.gf - t.ga; var c = (D.teamCards || {})[t.name] || {}; t.yc = num(c.yellow); t.rc = num(c.red); t.fair = t.yc + 3 * t.rc; });
+      var key = { points: function (t) { return [t.pts, t.gd, t.gf]; }, gf: function (t) { return [t.gf, t.gd]; }, ga: function (t) { return [-t.ga, t.gd]; }, gd: function (t) { return [t.gd, t.gf]; }, wins: function (t) { return [t.w, t.pts]; }, form: function (t) { return [t.fp, t.gd]; }, fair: function (t) { return [-t.fair, -t.rc, t.pts]; } }[cat];
       ts.sort(function (a, b) { var x = key(a), y = key(b); for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
       out = ts.map(function (t) {
-        var v = cat === "points" ? t.pts : cat === "gf" ? t.gf : cat === "ga" ? t.ga : cat === "gd" ? (t.gd > 0 ? "+" + t.gd : t.gd) : cat === "wins" ? t.w : t.fp;
-        var sub = cat === "form" ? null : t.p + " played · " + t.w + "W " + t.d + "D " + t.l + "L";
+        var v = cat === "points" ? t.pts : cat === "gf" ? t.gf : cat === "ga" ? t.ga : cat === "gd" ? (t.gd > 0 ? "+" + t.gd : t.gd) : cat === "wins" ? t.w : cat === "fair" ? t.fair : t.fp;
+        var sub = cat === "form" ? null : cat === "fair" ? t.yc + " yellow · " + t.rc + " red · " + t.p + " played" : t.p + " played · " + t.w + "W " + t.d + "D " + t.l + "L";
         return { kind: "team", name: t.name, logo: t.logo, div: t.div, value: v, sub: sub, form: cat === "form" ? t.form : "", search: t.name + " " + t.div };
       });
       return rank(out, function (x) { return String(x.value); });

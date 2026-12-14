@@ -92,17 +92,24 @@
       ]));
     });
   }
+  function windowNow(s) {
+    if (!s || s.window_open === false) return false;
+    var t = new Date(), d = t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
+    return !(s.window_start && d < s.window_start) && !(s.window_end && d > s.window_end);
+  }
   function windowCard() {
     var s = S.meta.settings || {};
     var open = el("input", { type: "checkbox", checked: s.window_open !== false }), st = el("input", { type: "date", value: s.window_start || "" }), en = el("input", { type: "date", value: s.window_end || "" });
     var title = el("input", { type: "text", value: s.title || "Transfer Centre", maxlength: 80 }), intro = el("textarea", { rows: 2, maxlength: 400 }); intro.value = s.intro || "";
+    var enf = el("input", { type: "checkbox", checked: s.enforce_window !== false });
     var msg = el("span", { class: "wa-status" });
     var body = el("div", { class: "wtd-win-b" }, [
       el("label", { class: "wa-switch" }, [open, el("span", { text: "Registration window is open" })]),
+      el("label", { class: "wa-switch" }, [enf, el("span", { text: "Block transfers and loans while the window is closed (arrivals, youth players, free agents, returns and farewells are always allowed)" })]),
       el("div", { class: "wtd-g2" }, [el("label", { class: "wtd-f" }, [el("span", { text: "Opens" }), st]), el("label", { class: "wtd-f" }, [el("span", { text: "Closes" }), en])]),
       el("label", { class: "wtd-f" }, [el("span", { text: "Page title" }), title]), el("label", { class: "wtd-f" }, [el("span", { text: "Introduction" }), intro]),
       el("div", { class: "wtd-acts" }, [el("button", { type: "button", class: "wa-btn wa-primary", text: "Save window", onclick: function () {
-        call("action=settings", { window_open: open.checked, window_start: st.value, window_end: en.value, title: title.value, intro: intro.value }).then(function (j) { S.meta.settings = j.data; msg.textContent = "Saved. The public countdown uses these dates."; msg.className = "wa-status wa-ok"; },
+        call("action=settings", { window_open: open.checked, window_start: st.value, window_end: en.value, enforce_window: enf.checked, title: title.value, intro: intro.value }).then(function (j) { S.meta.settings = j.data; S.meta.window_now = windowNow(j.data); msg.textContent = "Saved. The public countdown uses these dates."; msg.className = "wa-status wa-ok"; },
           function (e) { msg.textContent = e.message; msg.className = "wa-status wa-err"; });
       } }), msg])]);
     var det = el("details", { class: "wtd-win" }, [el("summary", {}, [el("strong", { text: "Transfer window" }), el("span", { text: (s.window_open === false ? "Closed" : "Open") + (s.window_end ? " · closes " + fdate(s.window_end) : "") })]), body]);
@@ -136,6 +143,12 @@
     var pub = el("input", { type: "checkbox", checked: d.publish }), photo = el("input", { type: "checkbox", checked: d.show_photo }), shortN = el("input", { type: "checkbox", checked: d.short_name });
     var mv = el("input", { type: "checkbox", checked: !m || !m.moved });
     var mvRow = el("label", { class: "wa-switch" }, [mv, el("span", { text: "When confirmed, move the player to the new team's squad" })]);
+    var ovr = el("input", { type: "checkbox" });
+    var winClosed = (S.meta.settings || {}).enforce_window !== false && S.meta.window_now === false;
+    var ovrRow = el("div", { class: "wtd-wclosed" }, [el("strong", { text: "The transfer window is closed." }),
+      el("span", { text: S.meta.ownTeam ? " Transfers and loans can't be recorded until it opens. New arrivals, youth players and free agents can still be added." : " Transfers and loans are blocked until it opens." }),
+      S.meta.ownTeam ? null : el("label", { class: "wa-switch" }, [ovr, el("span", { text: "Allow outside the window (league decision)" })])]);
+    if (!winClosed) ovrRow.style.display = "none";
     var msg = el("span", { class: "wa-status" });
     function loadPlayers(sel) {
       pSel.innerHTML = ""; if (!pTeam.value) { pSel.appendChild(el("option", { value: "", text: "Choose a team first" })); return; }
@@ -183,6 +196,7 @@
         el("p", { class: "wa-muted", text: "Never add where a player comes from, their nationality, camp or block, or any fees. The Transfer Centre doesn't show them." })]),
       mvRow, preview
     ]));
+    panel.appendChild(ovrRow);
     panel.appendChild(el("div", { class: "wtd-df" }, [msg, el("button", { type: "button", class: "wa-btn", text: "Cancel", onclick: close }), el("button", { type: "button", class: "wa-btn wa-primary", text: "Save move", onclick: save })]));
     if (d.player_id && d.from.id) loadPlayers(d.player_id);
     sync();
@@ -192,6 +206,7 @@
         position: reg ? (pSel.value ? (pSel.selectedOptions[0].textContent.split(" · ")[1] || "") : (m ? m.position : "")) : pos.value.trim(),
         from_team_id: +fromSel.value || 0, from_label: fromL.value.trim(), to_team_id: +toSel.value || 0, to_label: toL.value.trim(), date: date.value, loan_until: loan.value,
         status: status.value, story: story.value.trim(), publish: pub.checked, show_photo: photo.checked, short_name: shortN.checked, move_player: reg && mv.checked };
+      body.override_window = ovr.checked;
       if (reg && !body.player_id) { msg.textContent = "Choose the player"; msg.className = "wa-status wa-err"; return; }
       msg.textContent = "Saving…"; msg.className = "wa-status";
       call("action=save", body).then(function (j) { close(); toast(j.moved ? "Move saved and the squad was updated" : "Move saved", "ok"); load(); }, function (e) { msg.textContent = e.message; msg.className = "wa-status wa-err"; });
@@ -203,6 +218,7 @@
     ".wtd-win{border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;background:hsl(var(--card,0 0% 100%));padding:0}.wtd-win summary{display:flex;gap:12px;align-items:center;padding:14px 18px;cursor:pointer;list-style:none}",
     ".wtd-win summary::-webkit-details-marker{display:none}.wtd-win summary::after{content:'▾';margin-left:auto;opacity:.6}.wtd-win[open] summary::after{content:'▴'}.wtd-win summary span{font-size:13px;color:#6b7280}",
     ".wtd-win-b{display:grid;gap:12px;padding:0 18px 18px}",
+    ".wtd-wclosed{display:grid;gap:6px;margin:4px 0 0;padding:10px 12px;border-radius:10px;background:#fef3c7;color:#78350f;font-size:13px}.wtd-wclosed span{display:inline}html.dark .wtd-wclosed{background:rgba(245,158,11,.14);color:#fcd34d}",
     ".wtd-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.wtd-stat{border:1px solid hsl(var(--border,214 32% 91%));border-top:4px solid var(--c);border-radius:12px;padding:12px 14px;display:grid;gap:2px;background:hsl(var(--card,0 0% 100%))}",
     ".wtd-stat b{font-size:24px}.wtd-stat small{font-size:12px;color:#6b7280}",
     ".wtd-bar{display:flex;gap:10px;flex-wrap:wrap}.wtd-in{padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px;min-width:180px}.wa-page .wtd-bar .wtd-in{width:auto;flex:0 1 220px;margin:0}.wa-page .wtd-bar input.wtd-in{flex:1 1 220px}.wtd-in option,.wtd-dlg option{color:#111;background:#fff}",

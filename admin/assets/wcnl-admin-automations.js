@@ -105,9 +105,19 @@
           mode.value = st.report_mode; mode.addEventListener("change", function () { save({ report_mode: mode.value }); });
           extra = el("div", { class: "wau-extra" }, [mode]);
         }
+        if (j.key === "card_bans") {
+          var numSel = function (key, label, from, to, unit) {
+            var sel = el("select", { class: "wau-in sm", "aria-label": label }, []);
+            for (var n = from; n <= to; n++) sel.appendChild(el("option", { value: n, text: n + " " + unit + (n > 1 ? "s" : "") }));
+            sel.value = st[key] || from; sel.addEventListener("change", function () { var p = {}; p[key] = +sel.value; save(p, "Saved"); });
+            return el("label", { class: "wau-mini" }, [el("span", { text: label }), sel]);
+          };
+          extra = el("div", { class: "wau-extra wau-cardset" }, [numSel("card_yellow_limit", "Ban after every", 2, 12, "yellow card"), numSel("card_yellow_ban", "Yellow-card ban", 1, 5, "match"), numSel("card_red_ban", "Red-card ban", 1, 5, "match"),
+            el("div", { class: "wau-note" }, ["Enter cards on ", el("a", { href: "/goals-assists", onclick: nav("/goals-assists") }, ["Goals, Assists & Cards"]), ". Bans appear in Disciplinary."])]);
+        }
         if (j.key === "email_scheduled" && !S.mail_on) extra = el("div", { class: "wau-note" }, ["Email Center sending is off, so no emails go out. ", el("a", { href: "/email-center", onclick: nav("/email-center") }, ["Open Email Center"])]);
         if (j.key === "transfer_window") extra = el("div", { class: "wau-note" }, ["Set the dates in ", el("a", { href: "/transfers", onclick: nav("/transfers") }, ["Transfers Desk"]), "."]);
-        if (j.key === "player_totals") extra = el("div", { class: "wau-note" }, ["Goal events come from ", el("a", { href: "/goals-assists", onclick: nav("/goals-assists") }, ["Goals & Assists"]), " and officials' match reports."]);
+        if (j.key === "player_totals") extra = el("div", { class: "wau-note" }, ["Goal events come from ", el("a", { href: "/goals-assists", onclick: nav("/goals-assists") }, ["Goals, Assists & Cards"]), " and officials' match reports."]);
         var runBtn = el("button", { type: "button", class: "wa-btn sm", text: "Run now", onclick: function () { run(j.key, runBtn); } });
         grid.appendChild(el("article", { class: "wau-job" + (on ? "" : " off") }, [
           el("div", { class: "wau-jh" }, [el("span", { class: "wau-tag", text: j.group }), sw(on, j.name, function (v) { var p = { jobs: {} }; p.jobs[j.key] = { enabled: v }; save(p, j.name + (v ? " on" : " off")); })]),
@@ -169,6 +179,7 @@
       ".wau-mrow{display:flex;justify-content:space-between;align-items:center;gap:12px}.wau-mi{display:grid;gap:2px}.wau-mi b{font-size:18px}.wau-mi small{color:#cbd5e1}",
       ".wau-opts{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.15)}",
       ".wau-card .wa-btn,.wau-master .wa-btn,.wau-job .wa-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 14px;border-radius:8px;border:1px solid hsl(var(--border,214 32% 91%));background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}.wau-card .wa-btn:hover,.wau-job .wa-btn:hover{background:rgba(10,31,68,.06)}.wau-job .wa-btn.sm,.wau-card .wa-btn.sm{padding:5px 11px;font-size:12.5px}.wa-btn[disabled]{opacity:.5;cursor:wait}html.dark .wau-job .wa-btn:hover,html.dark .wau-card .wa-btn:hover{background:rgba(255,255,255,.08)}",
+      ".wau-cardset{display:grid;gap:8px}.wau-mini{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}.wau-mini span{color:hsl(var(--muted-foreground,215 16% 47%))}",
       ".wau-opt{display:grid;gap:6px;font-size:13px;min-width:0;max-width:360px}.wau-opt small{color:#cbd5e1!important;font-size:11px}.wau-master .wa-btn.wa-primary{margin-left:auto;background:#c9a227;color:#0a1f44;border-color:#c9a227}",
       ".wau-in{padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:#fff;color:#0f172a;font:inherit;font-size:14px;width:auto}.wau-in.sm{font-size:13px;padding:6px 8px}.wau-in.mono{font-family:ui-monospace,monospace;font-size:12px;flex:1;min-width:0}",
       ".wau-sw{position:relative;display:inline-block;width:44px;height:24px;flex:none;cursor:pointer}.wau-sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}",

@@ -122,6 +122,17 @@
       players.push({ id: t.id * 10 + j, name: n, first_name: n.split(" ")[0], last_name: n.split(" ")[1], team: t.name, team_name: t.name, team_id: t.id, teamName: t.name,
         position: ["Goalkeeper", "Defender", "Midfielder", "Forward"][j], jersey_number: [1, 4, 8, 9][j], number: [1, 4, 8, 9][j], age: 19 + j + (t.id % 4), goals: j ? (j * 3 + t.id * 2) % 11 : 0, assists: j ? (j * 2 + t.id * 3) % 9 : 0, status: "active", photo: "" });
     });
+    // rest of the 18-player squad (no goals or assists, so the leaderboards are unchanged)
+    var POS = ["Goalkeeper", "Defender", "Defender", "Defender", "Defender", "Defender", "Midfielder", "Midfielder", "Midfielder", "Midfielder", "Forward", "Forward", "Goalkeeper", "Midfielder"],
+        NUM = [12, 2, 3, 5, 6, 15, 7, 10, 14, 16, 11, 19, 21, 18], used = {};
+    NAMES.forEach(function (n) { used[n] = 1; });
+    POS.forEach(function (pos, k) {
+      var n, tries = 0;
+      do { n = FN[(t.id * 7 + k * 5 + tries * 3) % FN.length] + " " + LN[(t.id * 11 + k * 13 + tries) % LN.length]; tries++; } while (used[n] && tries < 30);
+      used[n] = 1;
+      players.push({ id: 5000 + t.id * 20 + k, name: n, first_name: n.split(" ")[0], last_name: n.split(" ")[1], team: t.name, team_name: t.name, team_id: t.id, teamName: t.name,
+        position: pos, jersey_number: NUM[k], number: NUM[k], age: 17 + ((t.id + k * 3) % 13), goals: 0, assists: 0, status: "active", photo: "" });
+    });
   });
   // demo player photos: simple drawn portraits for about two thirds of players (the rest show initials);
   // photos uploaded in the demo admin (Player Photos) are kept in this browser and override these.
@@ -471,7 +482,7 @@
   // demo assists: a teammate (not the scorer, not the keeper) set up most goals
   function demoAssist(g, f, tid) {
     if ((g.minute + f.id) % 5 === 0) return null;
-    var sq = players.filter(function (p) { return p.team_id === tid && p.position !== "Goalkeeper" && p.id !== g.playerId; });
+    var sq = players.filter(function (p) { return p.team_id === tid && p.id < 5000 && p.position !== "Goalkeeper" && p.id !== g.playerId; });
     return sq.length ? sq[(g.minute * 3 + f.id) % sq.length] : null;
   }
   function demoMvp(tid, key, goalsMap) {

@@ -549,8 +549,8 @@
           onclick: function (e) { if (e.metaKey || e.ctrlKey || !W.navigate) return; e.preventDefault(); W.navigate("/road-to-final?c=" + a.comp.id); } }, [
           el("div", { class: "wrd-trophy", html: TROPHY }),
           el("div", { class: "wrd-tz" }, [el("small", { text: (a.stage === "done" ? "Champions · " : a.stage === "groups" ? "Projected final · " : "Road to the Final · ") + a.comp.name }),
-            a.stage === "done" ? el("strong", {}, [logo(a.tById[ch.id], 26), " " + a.tById[ch.id].name]) :
-              el("strong", {}, [logo(A, 26), " " + A.name + "  v  ", logo(B, 26), " " + B.name])]),
+            a.stage === "done" ? el("strong", {}, [el("span", { class: "wrd-tt" }, [logo(a.tById[ch.id], 26), el("span", { text: a.tById[ch.id].name })])]) :
+              el("strong", {}, [el("span", { class: "wrd-tt" }, [logo(A, 26), el("span", { text: A.name })]), el("span", { class: "wrd-v", text: "v" }), el("span", { class: "wrd-tt" }, [logo(B, 26), el("span", { text: B.name })])])]),
           el("span", { class: "wrd-go", text: "See the road →" })]));
       });
     }).catch(function () {});
@@ -672,7 +672,9 @@
       ".wrd-mc-road li b{display:inline-block;width:18px;height:18px;border-radius:4px;color:#fff;text-align:center;font-size:11px;line-height:18px}.wrd-mc-road li.W b{background:#16a34a}.wrd-mc-road li.D b{background:#9ca3af}.wrd-mc-road li.L b{background:#dc2626}",
       ".wrd-teasers{--n:" + NAVY + ";--g:" + GOLD + ";--g2:#f4e3a1}.wrd-teasers .wrd-container{display:grid;gap:10px;margin:18px 0;max-width:none}.wrd-teaser{display:flex;align-items:center;gap:14px;padding:12px 18px;border-radius:14px;background:radial-gradient(120% 140% at 0% 0%,#163a78 0," + NAVY + " 60%);color:#fff;border:2px solid " + GOLD + ";text-decoration:none;box-shadow:0 6px 18px rgba(10,31,68,.18);transition:transform .2s}",
       ".wrd-teaser:hover{transform:translateY(-2px);text-decoration:none}.wrd-teaser .wrd-trophy{width:40px;height:40px}.wrd-tz{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.wrd-tz small{color:#f4e3a1;font-size:11px;letter-spacing:.08em;text-transform:uppercase}",
-      ".wrd-tz strong{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:15px}.wrd-teaser .wrd-logo{box-shadow:0 0 0 1.5px " + GOLD + "}.wrd-go{font-weight:700;color:#f4e3a1;white-space:nowrap;font-size:13px}",
+      ".wrd-tz strong{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:15px}.wrd-tt{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%}.wrd-tt>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wrd-v{color:#f4e3a1;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}",
+      "@media (max-width:640px){.wrd-teaser{flex-direction:column;text-align:center;gap:8px;padding:14px 14px 12px}.wrd-teaser .wrd-trophy{width:34px;height:34px}.wrd-tz{align-items:center;width:100%}.wrd-tz small{line-height:1.5}.wrd-tz strong{flex-direction:column;justify-content:center;gap:4px;font-size:16px;width:100%}.wrd-go{font-size:12px}}",
+      ".wrd-teaser .wrd-logo{box-shadow:0 0 0 1.5px " + GOLD + "}.wrd-go{font-weight:700;color:#f4e3a1;white-space:nowrap;font-size:13px}",
       ".wrd-empty{text-align:center;padding:40px 16px;color:#475569}.wrd-empty .wrd-trophy{margin:0 auto 10px}",
       "@media (max-width:640px){.wrd-title{font-size:20px}.wrd-col{width:200px}.wrd-bracket{gap:30px}.wrd-mc-road{grid-template-columns:1fr}.wrd-go{display:none}}",
       "@keyframes wrdIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}@keyframes wrdFade{from{opacity:0}to{opacity:1}}",

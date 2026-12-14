@@ -473,12 +473,26 @@
     ".rp-body table{width:100%;border-collapse:collapse;font-size:13px;background:transparent}" +
     ".rp-body th{background:" + NAVY + ";color:" + GOLD + ";text-align:left;padding:8px;border:1px solid " + GOLD + ";font-weight:700;white-space:nowrap}" +
     ".rp-body td{padding:7px 8px;border:1px solid #e5d9a8;white-space:nowrap}.rp-body tbody tr:nth-child(even) td{background:rgba(251,247,233,.55)}" +
+    ".rp-tm{display:inline-flex;align-items:center;gap:8px;vertical-align:middle}.rp-body img.rp-tl{width:22px;height:22px;object-fit:contain;border-radius:50%;background:#fff;border:1px solid #e5d9a8;flex:none}" +
+    ".rp-ti{width:22px;height:22px;border-radius:50%;background:" + NAVY + ";color:" + GOLD + ";font-style:normal;font-size:9px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex:none;letter-spacing:.02em}" +
     ".rp-foot{position:relative;z-index:1;background:" + NAVY + ";color:#d6dbe6;font-size:11px;padding:10px 22px;border-top:3px solid " + GOLD + ";display:flex;justify-content:space-between}.rp-foot b{color:" + GOLD + "}";
-  function reportMarkup(b, title, metaLines, rows) {
+  // team logos beside team names in report tables (added 2026-12-14); initials when a team has no logo
+  var logosP = null, TEAM_COLS = { Team: 1, Home: 1, Away: 1 };
+  function teamLogos() {
+    if (!logosP) logosP = get("team_logos.php").then(function (ls) { var m = {}; (ls || []).forEach(function (t) { if (t && t.name) m[String(t.name).toLowerCase().trim()] = mediaUrl(t.logo || ""); }); return m; }).catch(function () { return {}; });
+    return logosP;
+  }
+  function teamCell(name, logos) {
+    var n = String(name == null ? "" : name); if (!n) return "";
+    var u = (logos || {})[n.toLowerCase().trim()];
+    var ini = n.replace(/\b(fc|sc|united|city)\b/gi, "").trim().split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase() || n.charAt(0).toUpperCase();
+    return '<span class="rp-tm">' + (u ? '<img class="rp-tl" src="' + h(u) + '" alt="">' : '<i class="rp-ti">' + h(ini) + "</i>") + "<span>" + h(n) + "</span></span>";
+  }
+  function reportMarkup(b, title, metaLines, rows, logos) {
     var img = b.logo ? '<img src="' + h(b.logo) + '" alt="">' : "";
     var cols = rows.length ? Object.keys(rows[0]) : [];
     var table = rows.length ? "<table><thead><tr>" + cols.map(function (c) { return "<th>" + h(c) + "</th>"; }).join("") + "</tr></thead><tbody>" +
-      rows.map(function (r) { return "<tr>" + cols.map(function (c) { return "<td>" + h(r[c]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>" : "<p>No data for this report and filter.</p>";
+      rows.map(function (r) { return "<tr>" + cols.map(function (c) { return "<td>" + (TEAM_COLS[c] && logos ? teamCell(r[c], logos) : h(r[c])) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>" : "<p>No data for this report and filter.</p>";
     return '<div class="rp"><div class="rp-wm">' + img + "<span>" + h(b.name) + "</span></div>" +
       '<div class="rp-head">' + img + '<div><div class="rp-org">' + h(b.name) + "</div><h1>" + h(title) + '</h1></div><div class="rp-meta">' +
       ["Generated " + new Date().toLocaleString()].concat(metaLines).map(h).join("<br>") + "</div></div>" +
@@ -508,13 +522,13 @@
     function run() {
       out.innerHTML = ""; out.appendChild(el("p", { class: "wa-muted", text: "Building report…" }));
       var R = REPORTS[type.value];
-      Promise.all([R.build({ from: from.value, to: to.value, division: div.value }), brand()]).then(function (res) {
-        var rows = res[0], b = res[1];
+      Promise.all([R.build({ from: from.value, to: to.value, division: div.value }), brand(), teamLogos()]).then(function (res) {
+        var rows = res[0], b = res[1], logos = res[2];
         last = rows; lastTitle = R.label;
         var metaLines = [rows.length + " row" + (rows.length === 1 ? "" : "s")];
         if (from.value || to.value) metaLines.push((from.value || "Start") + " to " + (to.value || "today"));
         if (div.value) metaLines.push(div.value);
-        lastHtml = reportMarkup(b, R.label, metaLines, rows);
+        lastHtml = reportMarkup(b, R.label, metaLines, rows, logos);
         out.innerHTML = lastHtml;
       }).catch(function (e) { out.innerHTML = ""; out.appendChild(el("p", { class: "wa-status wa-err", text: "Couldn't build the report: " + e.message })); });
     }

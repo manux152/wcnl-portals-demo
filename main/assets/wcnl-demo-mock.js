@@ -679,6 +679,59 @@
   function demoExtras() { var e = null; try { e = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (x) {} return e || {}; }
   function demoMedia() { return demoExtras().media || { fit: "contain", banners: "cover", hover_zoom: false }; }
   function demoFooter() { return demoExtras().footer || { enabled: true, image: DEMO_LOGO, title: "Western Conference", motto: "One league. One community.", vision: "Growing football across the west, from grassroots to the top flight, with fair play at the heart of every match.", layout: "left" }; }
+  // ---- Automations (admin /automations) ----
+  var AU_JOBS = [["league_tables","Rebuild league tables","Results","Recalculates every league table (played, won, drawn, lost, goals, points) from all completed results, so corrected or deleted scores are always reflected.",true],["player_totals","Player goals and assists","Results","Counts each player's goals and assists from the goal events entered for matches (Goals & Assists page) and updates their season totals.",true],["suspensions","Suspensions served","Discipline","Counts the matches a suspended player's team has played since the ban and lowers \"matches remaining\". When it reaches 0 the ban is marked completed.",true],["match_reports","Automatic match reports","News","When a result is entered, writes a short \"Full time\" news story with the score and scorers. Choose to publish straight away or keep as a draft to check first.",true],["missing_results","Missing result alerts","Results","Lists matches that finished more than 3 hours ago without a score on this page and emails admins once a day if Email Center is on.",true],["transfer_window","Transfer window open/close","Transfers","Opens the transfer window on its start date and closes it on its end date (dates set in Transfers Desk).",true],["loan_returns","Loan returns","Transfers","When a loan's end date passes, moves the player back to their parent club and records it.",true],["email_scheduled","Fixture reminders and result emails","Email","Sends the Email Center reminder before kick-off and the full-time result email to team managers and coaches (each also has its own switch in Email Center).",true],["housekeeping","Housekeeping","System","Removes expired sign-in codes, automation logs older than 30 days and email logs older than 180 days.",true]], AU_KEY = "wcnl-demo-automations", AU = null;
+  var AU_SAMPLE = { league_tables: [6, "Updated 6 table rows"], player_totals: [4, "Updated 4 players' goals/assists"], suspensions: [1, "1 ban served and completed, 2 counting down"],
+    match_reports: [2, "Published 2 match reports"], missing_results: [0, "Every finished match has a score"], transfer_window: [0, "Transfer window is already correct"],
+    loan_returns: [0, "No loans have ended"], email_scheduled: [0, "Email Center sending is off"], housekeeping: [12, "Cleared 12 old log rows and codes"] };
+  function auStore() {
+    if (AU) return AU;
+    try { AU = JSON.parse(localStorage.getItem(AU_KEY) || "null"); } catch (e) { AU = null; }
+    if (AU && AU.v === 1) return AU;
+    var jobs = {}; AU_JOBS.forEach(function (j) { jobs[j[0]] = { enabled: j[4] }; });
+    AU = { v: 1, settings: { enabled: true, traffic: true, interval: 10, report_mode: "publish", report_days: 3, jobs: jobs }, state: { last_run: Math.floor(Date.now() / 1000) - 420, last_source: "traffic", missing: 0 }, log: [] };
+    var t = Date.now() - 420000;
+    AU_JOBS.forEach(function (j, i) { var x = AU_SAMPLE[j[0]] || [0, "Done"]; AU.log.push({ job: j[0], source: "traffic", ok: 1, changed: x[0], message: x[1], ms: 20 + i * 7, created_at: new Date(t - i * 900).toISOString() }); });
+    [["match_reports", 1, "Published 1 match report", 26], ["league_tables", 3, "Updated 3 table rows", 26], ["player_totals", 2, "Updated 2 players' goals/assists", 26], ["housekeeping", 30, "Cleared 30 old log rows and codes", 50]].forEach(function (x) {
+      AU.log.push({ job: x[0], source: "cron", ok: 1, changed: x[1], message: x[2], ms: 31, created_at: new Date(Date.now() - x[3] * 3600000).toISOString() }); });
+    return AU;
+  }
+  function auSave() { try { localStorage.setItem(AU_KEY, JSON.stringify(AU)); } catch (e) {} }
+  function auRun(only) {
+    var st = auStore(), out = {}, now = new Date().toISOString();
+    AU_JOBS.forEach(function (j) {
+      if (only ? only !== j[0] : !(st.settings.jobs[j[0]] || {}).enabled) return;
+      var msg = { league_tables: "All tables already match the results", player_totals: "All player totals already match", suspensions: "No bans changed", match_reports: "No new results to report",
+        missing_results: "Every finished match has a score", transfer_window: "Transfer window is already correct", loan_returns: "No loans have ended", email_scheduled: "Email Center sending is off", housekeeping: "Nothing to clear" }[j[0]] || "Done";
+      out[j[0]] = { ok: true, changed: 0, message: msg };
+      st.log.unshift({ job: j[0], source: "admin", ok: 1, changed: 0, message: msg, ms: 12, created_at: now });
+    });
+    st.log = st.log.slice(0, 200); if (!only) { st.state.last_run = Math.floor(Date.now() / 1000); st.state.last_source = "admin"; } auSave();
+    return { success: true, ran: true, jobs: out };
+  }
+  function automationsApi(act, init) {
+    var st = auStore(), b = bodyOf(init);
+    if (act === "tick") return { success: true, ran: false, reason: "not due" };
+    if (act === "save") {
+      ["enabled", "traffic"].forEach(function (k) { if (k in b) st.settings[k] = !!b[k]; });
+      if (b.interval) st.settings.interval = Math.max(5, Math.min(240, +b.interval || 10));
+      if (b.report_mode === "publish" || b.report_mode === "draft") st.settings.report_mode = b.report_mode;
+      if (b.report_days) st.settings.report_days = Math.max(1, Math.min(14, +b.report_days || 3));
+      if (b.jobs) Object.keys(b.jobs).forEach(function (k) { if (st.settings.jobs[k]) st.settings.jobs[k] = { enabled: !!b.jobs[k].enabled }; });
+      auSave(); return { success: true, data: st.settings, message: "Saved" };
+    }
+    if (act === "run") return auRun(b.job || null);
+    var last = {}, week = {}, wk = Date.now() - 7 * 864e5;
+    st.log.forEach(function (l) { if (!last[l.job]) last[l.job] = l; if (Date.parse(l.created_at) > wk) week[l.job] = (week[l.job] || 0) + (+l.changed || 0); });
+    var miss = fixtures.filter(function (f) { return f.status !== "completed" && f.status !== "cancelled" && f.status !== "postponed" && Date.parse(f.fixture_date + "T" + (f.time || "15:00") + ":00") < Date.now() - 3 * 3600000 && Date.parse(f.fixture_date) > Date.now() - 21 * 864e5; })
+      .slice(0, 100).map(function (f) { return { id: f.id, fixture_date: f.fixture_date, fixture_time: f.time || "15:00:00", home: f.home_team_name || f.home_team, away: f.away_team_name || f.away_team }; });
+    st.state.missing = miss.length;
+    return { success: true, data: { settings: st.settings, state: st.state, mail_on: false, server_time: new Date().toISOString(),
+      cron_url: "https://admin.westcnl.com/api/automations.php?action=cron&key=(your-private-key)",
+      jobs: AU_JOBS.map(function (j) { var l = last[j[0]]; return { key: j[0], name: j[1], group: j[2], description: j[3], week: week[j[0]] || 0,
+        last: l ? { at: l.created_at, ok: !!l.ok, changed: +l.changed, message: l.message, source: l.source } : null }; }),
+      log: st.log.slice(0, 60), missing: miss } };
+  }
   function bodyOf(init) { try { return JSON.parse((init && init.body) || "{}"); } catch (e) { return {}; } }
   function teamPortalPublic(q) {
     var t = teams.filter(function (x) { return x.slug === q.get("slug") || x.id === +(q.get("team_id") || 0); })[0];
@@ -859,7 +912,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1046,6 +1099,8 @@
       case "season_leaders.php": return seasonLeaders();
       case "player_photos.php": return playerPhotos(q.get("action") || "list", init, q);
       case "photo_albums.php": return photoAlbums(q.get("action") || "list", init, q);
+      case "automations.php": return automationsApi(q.get("action") || "overview", init);
+      case "automations_tick.php": return { success: true, ran: false };
       case "transfers_admin.php": return transfersAdmin(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);

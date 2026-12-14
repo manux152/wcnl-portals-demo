@@ -24,6 +24,11 @@
     }
     return next();
   }
+  // Site automations: a visit nudges the server (at most every 5 minutes per browser); the server decides if anything is due.
+  (function autoTick() {
+    try { var k = "wcnl:autoTick", last = +localStorage.getItem(k) || 0; if (Date.now() - last < 5 * 60000) return; localStorage.setItem(k, String(Date.now())); } catch (e) { return; }
+    setTimeout(function () { fetch("/api/automations_tick.php", { method: "POST", keepalive: true }).catch(function () {}); }, 6000);
+  })();
   function list(j) { var d = j && (j.data !== undefined ? j.data : j); return Array.isArray(d) ? d : (d && Array.isArray(d.moves) ? d.moves : []); }
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);

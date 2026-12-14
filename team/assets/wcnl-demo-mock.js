@@ -836,6 +836,88 @@
         last: l ? { at: l.created_at, ok: !!l.ok, changed: +l.changed, message: l.message, source: l.source } : null }; }),
       log: st.log.slice(0, 60), missing: miss } };
   }
+  // ---- Player Registration (Update 56)
+  var RG = null, RG_KEY = "wcnl:demoReg";
+  function rgPhoto(seed) {
+    var bg = ["#dbeafe", "#fde68a", "#dcfce7", "#fce7f3", "#e0e7ff"][seed % 5], sk = ["#8d5524", "#c68642", "#6b3e26", "#a0662b", "#4a2c17"][seed % 5];
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200"><rect width="160" height="200" fill="' + bg + '"/><circle cx="80" cy="78" r="38" fill="' + sk + '"/><path d="M18 200c4-44 30-66 62-66s58 22 62 66z" fill="#0a1f44"/><path d="M66 134l14 22 14-22" fill="#c9a227"/></svg>';
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+  function rgLocal(days) { var d = new Date(Date.now() + days * 864e5); d.setHours(18, 0, 0, 0); var z = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T18:00"; }
+  function rgStore() {
+    if (RG) return RG;
+    try { RG = JSON.parse(localStorage.getItem(RG_KEY) || "null"); } catch (e) { RG = null; }
+    if (RG && RG.v === 1) return RG;
+    RG = { v: 1, seq: 0, settings: { enabled: true, opens_at: "", deadline: rgLocal(21), fee: 1000, min_age: 0, max_squad: 0, intro: "Registration for the 2027 season is open. Pay the KSh 1,000 fee by M-Pesa and bring your ID to your first match.", closed_message: "" }, rows: [] };
+    var seed = [["Brian", "Ochieng", 0, "2004-03-11", "Forward", 23, "paid"], ["Kevin", "Wafula", 1, "2009-08-02", "Goalkeeper", 30, "unpaid"], ["Faith", "Akinyi", 2, "2001-12-19", "Midfielder", 14, "paid"],
+      ["Samuel", "Kiptoo", 3, "1998-06-25", "Defender", 33, "part"], ["Peter", "Mwangi", 4, "2007-01-30", "Defender", 26, "unpaid"]];
+    seed.forEach(function (x, i) {
+      var t = teams[x[2] * 3 % teams.length];
+      RG.rows.push({ id: ++RG.seq, ref: "R" + (4821 + i * 137) + "AB", player_id: 9000 + i, team_id: t.id, team: t.name, first_name: x[0], last_name: x[1], name: x[0] + " " + x[1], dob: x[3], position: x[4], number: x[5],
+        email: x[0].toLowerCase() + "." + x[1].toLowerCase() + "@example.com", phone: "07" + (12000000 + i * 1234567), photo: rgPhoto(i), guardian_name: x[3] > "2008-12-31" ? "Grace " + x[1] : "", guardian_phone: x[3] > "2008-12-31" ? "0722 000 00" + i : "",
+        status: "pending", note: "", email_status: "Received email: sent", created_at: new Date(Date.now() - (i + 1) * 5.3e6).toISOString(), reviewed_at: null, reviewed_by: "",
+        payment: { id: 500 + i, amount: 1000, paid: x[6] === "paid" ? 1000 : x[6] === "part" ? 500 : 0, status: x[6] } });
+    });
+    return RG;
+  }
+  function rgSave() { try { localStorage.setItem(RG_KEY, JSON.stringify(RG)); } catch (e) {} }
+  function rgAge(dob) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob || ""); if (!m) return null; var t = new Date(), a = t.getFullYear() - +m[1]; if (t.getMonth() + 1 < +m[2] || (t.getMonth() + 1 === +m[2] && t.getDate() < +m[3])) a--; return a; }
+  function rgTs(local) { if (!local) return null; var d = new Date(local.replace("T", " ").replace(/-/g, "/")); return isNaN(d) ? null : Math.floor(d.getTime() / 1000); }
+  function rgState() {
+    var st = rgStore(), s = st.settings, now = Math.floor(Date.now() / 1000), op = rgTs(s.opens_at), dl = rgTs(s.deadline), r = "";
+    if (!s.enabled) r = "off"; else if (op && now < op) r = "not_yet"; else if (dl && now >= dl) r = "deadline";
+    return { open: !r, reason: r, opens_ts: op, deadline_ts: dl, now_ts: now, settings: s };
+  }
+  function rgTaken(tid) {
+    var st = rgStore(), out = players.filter(function (p) { return p.team_id === tid; }).map(function (p) { return +p.jersey_number; });
+    st.rows.forEach(function (r) { if (r.team_id === tid && r.status !== "rejected") out.push(r.number); });
+    return out.filter(function (n, i, a) { return n && a.indexOf(n) === i; }).sort(function (a, b) { return a - b; });
+  }
+  function regPublic(act, init, q) {
+    var S = rgState(), s = S.settings;
+    if (act === "status") return { success: true, data: { open: S.open, reason: S.reason, opens_ts: S.opens_ts, deadline_ts: S.deadline_ts, now_ts: S.now_ts, intro: s.intro, closed_message: s.closed_message, fee: s.fee, min_age: s.min_age,
+      positions: ["Goalkeeper", "Defender", "Midfielder", "Forward"], teams: S.open ? teams.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (t) { return { id: t.id, name: t.name, logo: t.logo || "", full: false }; }) : [] } };
+    if (act === "numbers") return { success: true, data: S.open ? rgTaken(+(q.get("team_id") || 0)) : [] };
+    if (!S.open) return { success: false, code: "closed", message: "Registration is not open right now.", _status: 403 };
+    var b = bodyOf(init), t = teams.filter(function (x) { return x.id === +b.team_id; })[0], a = rgAge(b.dob), errs = {};
+    if (!t) errs.team_id = "Choose your team";
+    if (!(+b.number >= 1 && +b.number <= 99)) errs.number = "Enter a shirt number from 1 to 99"; else if (t && rgTaken(t.id).indexOf(+b.number) >= 0) errs.number = "Number " + b.number + " is already taken in " + t.name;
+    if (a == null || a < 4) errs.dob = "Enter a valid date of birth";
+    if (!b.photo) errs.photo = "Take or upload a photo of yourself";
+    var k = Object.keys(errs); if (k.length) return { success: false, message: errs[k[0]], errors: errs, _status: 422 };
+    var st = rgStore();
+    if (st.rows.some(function (r) { return r.status !== "rejected" && r.first_name.toLowerCase() === String(b.first_name).toLowerCase() && r.last_name.toLowerCase() === String(b.last_name).toLowerCase() && r.dob === b.dob; }))
+      return { success: false, code: "duplicate", message: "A registration for " + b.first_name + " " + b.last_name + " with this date of birth already exists. Contact the league office if you need to change it.", _status: 409 };
+    var ref = "R" + Math.random().toString(16).slice(2, 9).toUpperCase(), photo = String(b.photo);
+    if (photo.length > 400000) photo = rgPhoto(st.seq);
+    st.rows.unshift({ id: ++st.seq, ref: ref, player_id: 9100 + st.seq, team_id: t.id, team: t.name, first_name: b.first_name, last_name: b.last_name, name: b.first_name + " " + b.last_name, dob: b.dob, position: b.position, number: +b.number,
+      email: b.email, phone: b.phone || "", photo: photo, guardian_name: b.guardian_name || "", guardian_phone: b.guardian_phone || "", status: "pending", note: "", email_status: "Received email: sent (demo)",
+      created_at: new Date().toISOString(), reviewed_at: null, reviewed_by: "", payment: s.fee ? { id: 600 + st.seq, amount: s.fee, paid: 0, status: "unpaid" } : null });
+    rgSave();
+    return { success: true, data: { ref: ref, team: t.name, name: b.first_name + " " + b.last_name, payment: s.fee ? { amount: s.fee, instructions: "Demo: pay to Paybill 123456, account = your reference.", reference: ref } : null, email_sent: true } };
+  }
+  function regAdmin(act, init, q) {
+    var st = rgStore(), S = rgState(), b = bodyOf(init);
+    var row = function (r) { var o = JSON.parse(JSON.stringify(r)); o.age = rgAge(r.dob); return o; };
+    if (act === "settings" && (!init || init.method !== "POST")) return { success: true, data: { settings: S.settings, open: S.open, reason: S.reason, can_edit: true, utc_offset: 3 } };
+    if (act === "settings") {
+      st.settings = { enabled: !!b.enabled, opens_at: b.opens_at || "", deadline: b.deadline || "", fee: Math.max(0, +b.fee || 0), min_age: Math.max(0, +b.min_age || 0), max_squad: Math.max(0, +b.max_squad || 0), intro: String(b.intro || ""), closed_message: String(b.closed_message || "") };
+      rgSave(); try { sessionStorage.removeItem("wcnl:regStatus"); } catch (e) {} S = rgState(); return { success: true, data: { settings: S.settings, open: S.open, reason: S.reason } };
+    }
+    if (act === "list") {
+      var f = q.get("status") || "pending", c = { pending: 0, approved: 0, rejected: 0 };
+      st.rows.forEach(function (r) { c[r.status]++; });
+      return { success: true, data: st.rows.filter(function (r) { return f === "all" || r.status === f; }).map(row), meta: { counts: c, open: S.open, reason: S.reason, can_edit: true, own_team: null, mail_on: true } };
+    }
+    var r = st.rows.filter(function (x) { return x.id === +b.id; })[0];
+    if (!r) return { success: false, message: "Application not found", _status: 404 };
+    var when = new Date().toISOString(), lbl = function (ok) { return (ok ? "Accepted" : "Not accepted") + " email: sent (demo) (" + new Date().toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + ")"; };
+    if (act === "approve") { if (r.status !== "pending") return { success: false, message: "Already decided", _status: 409 }; r.status = "approved"; r.note = b.note || ""; r.reviewed_at = when; r.reviewed_by = "demo@westcnl.com"; r.email_status = lbl(true); }
+    else if (act === "reject") { if (r.status === "rejected") return { success: false, message: "Already rejected", _status: 409 }; r.status = "rejected"; r.note = b.note || ""; r.reviewed_at = when; r.reviewed_by = "demo@westcnl.com"; r.email_status = lbl(false); if (r.payment && !r.payment.paid) r.payment.status = "waived"; }
+    else if (act === "resend") { r.email_status = lbl(r.status === "approved"); }
+    else return { success: false, message: "Unknown action", _status: 400 };
+    rgSave(); return { success: true, data: row(r), email: "sent" };
+  }
   function bodyOf(init) { try { return JSON.parse((init && init.body) || "{}"); } catch (e) { return {}; } }
   function teamPortalPublic(q) {
     var t = teams.filter(function (x) { return x.slug === q.get("slug") || x.id === +(q.get("team_id") || 0); })[0];
@@ -1016,7 +1098,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1207,6 +1289,8 @@
       case "automations_tick.php": return { success: true, ran: false };
       case "cards.php": return cardsSummary();
       case "payments.php": return paymentsApi(q.get("action") || "list", init, q);
+      case "player_register.php": return regPublic(q.get("action") || (init && init.method === "POST" ? "submit" : "status"), init, q);
+      case "player_registrations.php": return regAdmin(q.get("action") || "list", init, q);
       case "transfers_admin.php": return transfersAdmin(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);

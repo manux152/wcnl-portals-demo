@@ -32,7 +32,7 @@
     "/community": ["In the community", "community"], "/fixtures": ["Match centre", "calendar"], "/standings": ["League tables", "table"],
     "/teams": ["Clubs", "shield"], "/highlights": ["Watch again", "play"], "/gallery": ["Photos", "image"], "/contact": ["Get in touch", "mail"],
     "/statistics": ["Numbers", "chart"], "/stats": ["Numbers", "chart"], "/squad": ["The squad", "people"], "/staff": ["Behind the team", "clipboard"],
-    "/venue": ["Home ground", "pin"], "/privacy": ["Legal", "shield"], "/terms": ["Legal", "doc"], "/cookies": ["Legal", "cookie"], "/accessibility": ["For everyone", "access"], "/about": ["Our league", "info"]
+    "/venue": ["Home ground", "pin"], "/privacy": ["Legal", "shield"], "/terms": ["Legal", "doc"], "/cookies": ["Legal", "cookie"], "/accessibility": ["For everyone", "access"], "/about": ["Our league", "info"], "/player-registration": ["Join the league", "clipboard"]
   };
   function iconUrl(d) {
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>';

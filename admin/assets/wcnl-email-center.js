@@ -268,7 +268,10 @@
     ["password_reset", "Forgot password code", "Adds “Forgot password?” to the admin sign-in page. A 6-digit code is emailed to reset the password."],
     ["password_changed", "Password changed notice", "Security notice after a password is changed or reset."],
     ["fixture_reminder", "Fixture reminders to team staff", "Reminds team managers and coaches before their team's matches."],
-    ["result_published", "Result emails to team staff", "Sends the final score to both teams' managers and coaches once a result is entered."]
+    ["result_published", "Result emails to team staff", "Sends the final score to both teams' managers and coaches once a result is entered."],
+    ["player_registered", "Player registration received", "Sent to a player straight after they register on the website, with their reference number."],
+    ["player_approved", "Player accepted", "Sent when the league office approves a player in Player Registration."],
+    ["player_rejected", "Player not accepted", "Sent when the league office rejects a registration (includes the reason you type)."]
   ];
   function automations(box) {
     var set = state.settings, auto = JSON.parse(JSON.stringify(set.automations || {}));

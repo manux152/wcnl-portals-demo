@@ -74,6 +74,7 @@
     ["Teams", "/teams", "teams clubs squads"], ["News", "/news", "news stories articles"],
     ["Transfer Centre", "/news?tab=transfers", "transfer centre transfers signings loans arrivals window moves"],
     ["Highlights", "/highlights", "highlights videos goals clips"], ["Fan Vote", "/fan-vote", "fan vote mvp player of the match voting"],
+    ["Player Registration", "/player-registration", "player registration register join sign up new player squad"],
     ["Community", "/community", "community outreach programmes volunteers"], ["Gallery", "/gallery", "gallery photos pictures"],
     ["Statistics", "/statistics", "statistics stats top scorers assists clean sheets"], ["Contact", "/contact", "contact email phone address"],
     ["Privacy Policy", "/privacy", "privacy policy data"], ["Terms of Service", "/terms", "terms of service"]

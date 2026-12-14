@@ -337,6 +337,7 @@
   document.addEventListener("keydown", function (e) {
     var t = e.target, typing = t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
     if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K"))) {
+      if (window.__wcnlNoHeaderSearch) return;
       var btn = document.querySelector('header button svg.lucide-search'); if (!btn) return;
       e.preventDefault(); (btn.closest("button")).click();
     }

@@ -84,18 +84,39 @@
           el("label", { class: "wpa-tg" }, [cb, el("span")])]));
       });
     }
+    var SRCH = [
+      { key: "header", name: "Header search button", note: "The magnifying-glass button at the top of every page of the main website (and its / and Ctrl+K shortcuts)" },
+      { key: "news", name: "News page search box", note: "The search box on the News page (stories and the Transfer Centre tab)" }];
+    var srch = { header: true, news: true };
+    var srchBox = el("div", { class: "wpa-list" });
+    function drawSrch() {
+      srchBox.innerHTML = "";
+      SRCH.forEach(function (it) {
+        var on = srch[it.key] !== false;
+        var cb = el("input", { type: "checkbox", checked: on, "aria-label": (on ? "Hide " : "Show ") + it.name.toLowerCase(), onchange: function () { srch[it.key] = cb.checked; drawSrch(); dirty(); } });
+        srchBox.appendChild(el("div", { class: "wpa-row" + (on ? "" : " off") }, [
+          el("span", { class: "wpa-ico", html: on ? EYE : EYE_OFF }),
+          el("div", { class: "wpa-txt" }, [el("strong", { text: it.name }), el("span", { class: "wa-muted", text: it.note })]),
+          el("span", { class: "wpa-badge" + (on ? "" : " off"), text: on ? "On" : "Off" }),
+          el("label", { class: "wpa-tg" }, [cb, el("span")])]));
+      });
+    }
     var saveBtn = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save changes", onclick: save });
     var undoBtn = el("button", { type: "button", class: "wa-btn", text: "Undo changes", onclick: function () { apply(JSON.parse(saved)); draw(); dirty(); } });
 
     root.appendChild(el("p", { class: "wa-muted", text: "Hide any page of the main website from the public. A hidden page disappears from the menu and the footer, links to it elsewhere turn into plain text, and anyone who opens its address sees the message below instead. The home page is always visible. Nothing is deleted, so you can show a page again at any time." }));
     root.appendChild(el("div", { class: "wpa-bar" }, [count, el("div", { class: "wpa-bar-r" }, [search,
-      el("button", { type: "button", class: "wa-btn", text: "Show all", onclick: function () { hidden = {}; pred = { upcoming: true, live: true, completed: true }; draw(); drawPred(); dirty(); } })])]));
+      el("button", { type: "button", class: "wa-btn", text: "Show all", onclick: function () { hidden = {}; pred = { upcoming: true, live: true, completed: true }; srch = { header: true, news: true }; draw(); drawPred(); drawSrch(); dirty(); } })])]));
     root.appendChild(el("section", { class: "wa-card" }, [list]));
     root.appendChild(el("section", { class: "wa-card", id: "match-predictions" }, [
       el("div", { class: "wpa-sh" }, [el("h2", { text: "Match predictions" }),
         el("button", { type: "button", class: "wa-btn", text: "Hide all predictions", onclick: function () { PRED.forEach(function (p) { pred[p.key] = false; }); drawPred(); dirty(); } })]),
       el("p", { class: "wa-muted", text: "Choose when the win / draw / loss prediction bar shows on match cards. This applies on the main website and every team portal." }),
       predBox]));
+    root.appendChild(el("section", { class: "wa-card", id: "search-switches" }, [
+      el("div", { class: "wpa-sh" }, [el("h2", { text: "Search on the public website" })]),
+      el("p", { class: "wa-muted", text: "Turn each search on or off for visitors. Admin searches are not affected." }),
+      srchBox]));
     root.appendChild(el("section", { class: "wa-card" }, [el("h2", { text: "Message on hidden pages" }),
       el("label", { class: "wa-field" }, [el("span", { text: "Title" }), titleIn]),
       el("label", { class: "wa-field" }, [el("span", { text: "Message" }), msgIn, el("small", { class: "wa-muted", text: "Shown with a “Go to the home page” button." })])]));
@@ -104,14 +125,14 @@
     function state() {
       var h = []; groups.forEach(function (g) { g.items.forEach(function (it) { if (hidden[it.name + "|" + it.paths.join(",")]) h = h.concat(it.paths); }); });
       (vis.hidden || []).forEach(function (p) { if (!known(p) && h.indexOf(p) < 0) h.push(p); });   // keep paths this page doesn't list
-      return { hidden: h, title: titleIn.value.trim(), message: msgIn.value.trim(), predictions: { upcoming: pred.upcoming !== false, live: pred.live !== false, completed: pred.completed !== false } };
+      return { hidden: h, title: titleIn.value.trim(), message: msgIn.value.trim(), predictions: { upcoming: pred.upcoming !== false, live: pred.live !== false, completed: pred.completed !== false }, search: { header: srch.header !== false, news: srch.news !== false } };
     }
     function known(p) { return groups.some(function (g) { return g.items.some(function (it) { return it.paths.indexOf(p) >= 0; }); }); }
     function apply(v) {
       vis = v || { hidden: [] }; hidden = {};
       groups.forEach(function (g) { g.items.forEach(function (it) { if (it.paths.every(function (p) { return (vis.hidden || []).indexOf(p) >= 0; })) hidden[it.name + "|" + it.paths.join(",")] = 1; }); });
       titleIn.value = vis.title || "This page isn't available"; msgIn.value = vis.message || "";
-      var pv = vis.predictions || {}; pred = { upcoming: pv.upcoming !== false, live: pv.live !== false, completed: pv.completed !== false }; drawPred();
+      var pv = vis.predictions || {}; pred = { upcoming: pv.upcoming !== false, live: pv.live !== false, completed: pv.completed !== false }; drawPred(); var sv = vis.search || {}; srch = { header: sv.header !== false, news: sv.news !== false }; drawSrch();
     }
     function dirty() {
       var cur = JSON.stringify(state()), ch = cur !== saved;

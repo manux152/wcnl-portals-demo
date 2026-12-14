@@ -53,6 +53,10 @@
   function writeRules() {
     var st = document.getElementById("wcnl-visibility-rules");
     if (!st) { st = document.createElement("style"); st.id = "wcnl-visibility-rules"; (document.head || document.documentElement).appendChild(st); }
+    var srch = cfg.search || {}, sx = "";
+    window.__wcnlNoHeaderSearch = srch.header === false;
+    if (srch.header === false) sx += "header button:has(svg.lucide-search),header a:has(svg.lucide-search){display:none!important}";
+    if (srch.news === false) sx += ".wnw-srch{display:none!important}";
     var b = base(), sel = [], off = [];
     cfg.hidden.forEach(function (h) {
       h = String(h || "").toLowerCase(); if (!/^\/[a-z0-9_\-\/*]+$/.test(h) || h === "/") return;
@@ -64,7 +68,7 @@
       });
     });
     st.textContent = (off.length ? off.join(",") + "{pointer-events:none!important;cursor:default!important;color:inherit!important}\n" : "") +
-      (sel.length ? sel.join(",") + "{display:none!important}" : "");
+      (sel.length ? sel.join(",") + "{display:none!important}" : "") + sx;
   }
   var ICON = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
   var block = null;
@@ -139,7 +143,7 @@
 
   W.applyVisibility = function (v) {
     if (!v || !Array.isArray(v.hidden)) return;
-    cfg = { hidden: v.hidden.slice(), title: v.title || cfg.title, message: v.message != null ? v.message : cfg.message };
+    cfg = { hidden: v.hidden.slice(), title: v.title || cfg.title, message: v.message != null ? v.message : cfg.message, search: { header: !(v.search && v.search.header === false), news: !(v.search && v.search.news === false) } };
     try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {}
     writeRules(); apply();
   };

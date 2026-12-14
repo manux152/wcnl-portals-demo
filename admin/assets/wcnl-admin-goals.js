@@ -59,7 +59,7 @@
     } });
     r.__refreshCards = function () { cb.innerHTML = ""; cardBadge(r).forEach(function (n) { cb.appendChild(n); }); };
     return el("section", { class: "wa-card wg-card" }, [el("div", { class: "wg-head" }, [
-      el("div", { class: "wg-m" }, [el("strong", { text: r.home + "  " + (r.homeScore != null ? r.homeScore : "–") + " – " + (r.awayScore != null ? r.awayScore : "–") + "  " + r.away }),
+      el("div", { class: "wg-m" }, [el("strong", null, [String(r.home || ""), "  " + (r.homeScore != null ? r.homeScore : "–") + " – " + (r.awayScore != null ? r.awayScore : "–") + "  ", String(r.away || "")]),
         el("span", { class: "wa-muted", text: fmt(r.date) + (r.competition ? " · " + r.competition : "") })]), badge, cb, btn]), body]);
   }
   function cardBadge(r) {

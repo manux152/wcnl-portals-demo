@@ -210,6 +210,118 @@
     if (act === "delete") { st.list = st.list.filter(function (x) { return x.id !== +b.id; }); albSave(); return { success: true, data: { id: +b.id } }; }
     return { success: false, message: "Unknown action" };
   }
+
+  // demo artwork for news covers (simple drawn scenes, no photos of real people)
+  function newsArt(c1, c2, kind) {
+    var g = '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs><rect width="800" height="450" fill="url(#g)"/>';
+    var m = "";
+    if (kind === "pitch") m = '<g fill="none" stroke="rgba(255,255,255,.35)" stroke-width="4"><rect x="60" y="60" width="680" height="330" rx="6"/><line x1="400" y1="60" x2="400" y2="390"/><circle cx="400" cy="225" r="60"/><rect x="60" y="150" width="90" height="150"/><rect x="650" y="150" width="90" height="150"/></g><circle cx="470" cy="250" r="22" fill="#fff"/><path d="M470 228l8 12-8 10-8-10z" fill="#0a1f44"/>';
+    else if (kind === "sunrise") m = '<circle cx="400" cy="330" r="120" fill="#f4c542" opacity=".9"/><g stroke="#f4c542" stroke-width="6" opacity=".6"><line x1="400" y1="160" x2="400" y2="120"/><line x1="270" y1="210" x2="240" y2="180"/><line x1="530" y1="210" x2="560" y2="180"/></g><rect y="330" width="800" height="120" fill="rgba(10,31,68,.85)"/><g fill="#fff" opacity=".9"><circle cx="300" cy="300" r="14"/><rect x="290" y="314" width="20" height="40" rx="8"/><circle cx="360" cy="292" r="14"/><rect x="350" y="306" width="20" height="48" rx="8"/><circle cx="440" cy="296" r="14"/><rect x="430" y="310" width="20" height="44" rx="8"/><circle cx="500" cy="302" r="14"/><rect x="490" y="316" width="20" height="38" rx="8"/></g>';
+    else if (kind === "trophy") m = '<g transform="translate(400 235)"><path d="M-70-120h140v40c0 60-30 95-70 100-40-5-70-40-70-100z" fill="#f4c542"/><path d="M-70-100h-40c0 50 25 70 50 72M70-100h40c0 50-25 70-50 72" stroke="#f4c542" stroke-width="12" fill="none"/><rect x="-14" y="20" width="28" height="50" fill="#d4a62a"/><rect x="-60" y="70" width="120" height="26" rx="6" fill="#f4c542"/></g><g fill="#fff" opacity=".5"><circle cx="150" cy="90" r="4"/><circle cx="660" cy="120" r="5"/><circle cx="600" cy="60" r="3"/><circle cx="220" cy="360" r="4"/></g>';
+    else if (kind === "mic") m = '<g transform="translate(400 225)"><rect x="-40" y="-130" width="80" height="150" rx="40" fill="#fff" opacity=".9"/><path d="M-80-10a80 80 0 0 0 160 0" stroke="#fff" stroke-width="12" fill="none"/><line x1="0" y1="70" x2="0" y2="120" stroke="#fff" stroke-width="12"/></g>';
+    else if (kind === "arrows") m = '<g stroke="#fff" stroke-width="16" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".9"><path d="M170 170h420l-80-80"/><path d="M630 290H210l80 80"/></g>';
+    else if (kind === "boots") m = '<g fill="#fff" opacity=".92"><path d="M220 300c0-60 20-120 70-120h40v80c40 10 120 20 160 40 30 15 20 50-10 50H250c-20 0-30-20-30-50z"/></g><g fill="#f4c542"><circle cx="280" cy="380" r="8"/><circle cx="330" cy="380" r="8"/><circle cx="380" cy="380" r="8"/><circle cx="430" cy="380" r="8"/></g><circle cx="600" cy="320" r="50" fill="#fff"/>';
+    return "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">' + g + m + '</svg>');
+  }
+  function edExtraNews(s) {
+    var t = teams, top = players.slice().sort(function (a, b) { return b.goals - a.goals; })[0];
+    s.news[0].image_url = newsArt("#0a1f44", "#15803d", "pitch");
+    s.news[1].image_url = newsArt("#0a1f44", "#7c3aed", "boots");
+    [{ id: 21, title: "Community Football Day brings 600 families together", excerpt: "Clinics, a mothers' tournament and a peace walk: the league's biggest community day yet.", category: "community", author: "Community Desk", d: 0, h: 9, art: ["#0f766e", "#0a1f44", "sunrise"], featured: true,
+       content: "<p>More than 600 families joined the league's Community Football Day, with coaching clinics for children, a mothers' tournament and a peace walk around the grounds.</p><blockquote>“Football gives our young people a team, a routine and a reason to hope.”</blockquote><p>Thanks to every volunteer, referee and coach who made the day possible.</p>" },
+     { id: 22, title: "Transfer window opens: what clubs need to know", excerpt: "Registration rules, clearance timelines and how new arrivals can join a team this season.", category: "transfer", author: "League Office", d: 1, h: 11, art: ["#b45309", "#0a1f44", "arrows"],
+       content: "<p>The registration window is now open. Clubs can register new players, agree loans and promote youth players through the admin panel.</p><h2>New arrivals</h2><p>Players who are new to the community can join any team once their registration is cleared. The league never publishes where a player comes from.</p>" },
+     { id: 23, title: t[4].name + " 2–2 " + t[5].name + ": honours even in a classic", excerpt: "Four goals, two red cards and a stoppage-time equaliser at a packed ground.", category: "match-report", author: "WCNL Media", d: 2, h: 20, art: ["#15803d", "#0a1f44", "pitch"],
+       content: "<p>" + t[4].name + " and " + t[5].name + " shared the points after a pulsating 2–2 draw.</p>" },
+     { id: 24, title: "“This team is my family”: in conversation with " + top.name, excerpt: "The league's top scorer on hard work, settling in and the dream of the Golden Boot.", category: "interview", author: "Features Desk", d: 4, h: 15, art: ["#7c3aed", "#0a1f44", "mic"],
+       content: "<p>We sat down with " + top.name + " after training.</p><blockquote>“When I arrived I knew nobody. Now this team is my family.”</blockquote>" },
+     { id: 25, title: "Youth academy: five players step up to first-team squads", excerpt: "The academy's class of 2026 earn promotions across three divisions.", category: "news", author: "Youth Desk", d: 6, h: 10, art: ["#1d4ed8", "#0a1f44", "boots"],
+       content: "<p>Five academy graduates have been promoted to first-team squads this month.</p>" },
+     { id: 26, title: "Western Champions Cup: group stage draw made", excerpt: "Eight teams, two groups, one trophy. See the full draw and the road to the final.", category: "announcement", author: "League Office", d: 8, h: 12, art: ["#b91c1c", "#0a1f44", "trophy"],
+       content: "<p>The draw for the Western Champions Cup group stage has been made.</p>" },
+     { id: 27, title: "Referees' course certifies 24 new match officials", excerpt: "A new generation of referees, including eight women, completes the league's training course.", category: "community", author: "Community Desk", d: 11, h: 14, art: ["#0369a1", "#0a1f44", "pitch"],
+       content: "<p>Twenty-four new referees have completed the league's officiating course.</p>" }
+    ].forEach(function (n) { s.news.push({ id: n.id, title: n.title, excerpt: n.excerpt, image_url: newsArt(n.art[0], n.art[1], n.art[2]), category: n.category, author: n.author, status: "published", published_at: edAgo(n.d, n.h), created_at: edAgo(n.d, n.h - 1), updated_at: edAgo(n.d, n.h), tags: [], featured: !!n.featured, seo: {}, content: n.content }); });
+    s.news.forEach(function (n) { if (n.id === 11) n.featured = false; });
+  }
+  // ---- Transfer Centre (demo: kept in this browser)
+  var TR_KEY = "wcnl:demoTransfers", TR = null;
+  function trStore() {
+    if (TR) return TR;
+    try { TR = JSON.parse(localStorage.getItem(TR_KEY) || "null"); } catch (e) { TR = null; }
+    if (TR && TR.v === 1) return TR;
+    var d = function (n) { return edAgo(n, 10).slice(0, 10); }, P = function (tid, j) { return players.filter(function (p) { return p.team_id === tid; })[j]; };
+    var mk = function (id, type, pl, from, to, days, status, story, extra) {
+      var r = { id: id, player_id: pl ? pl.id : null, player_name: pl ? pl.name : extra.name, position: pl ? pl.position : (extra && extra.position) || "", type: type,
+        from_team_id: from ? from.id : null, from_label: (extra && extra.from) || "", to_team_id: to ? to.id : null, to_label: (extra && extra.to) || "", date: d(days),
+        loan_until: (extra && extra.loan) || null, status: status, story: story || "", publish: !(extra && extra.private), show_photo: !(extra && extra.nophoto), short_name: !!(extra && extra.short), moved: status === "confirmed" && !!pl, updated_at: edAgo(days, 10), updated_by: "demo" };
+      return r;
+    };
+    var T = function (n) { return teams.filter(function (t) { return t.name === n; })[0] || teams[0]; };
+    TR = { v: 1, seq: 100, settings: { window_open: true, window_start: d(20), window_end: edAgo(-12, 10).slice(0, 10), title: "Transfer Centre", intro: "Every move, every new beginning. Follow the players joining, leaving and growing across the league." }, rows: [
+      mk(1, "arrival", null, null, teams[2], 1, "confirmed", "I came with my boots and my little brother. Today I have a team.", { name: "Amani Kalisa", position: "Midfielder", from: "New to the league", short: true }),
+      mk(2, "transfer", P(5, 3), teams[4], teams[0], 2, "confirmed", "A new challenge with a club that believes in young players.", {}),
+      mk(3, "loan", P(7, 1), teams[6], teams[9], 3, "confirmed", "", { loan: edAgo(-150, 10).slice(0, 10) }),
+      mk(4, "youth", null, null, teams[3], 4, "confirmed", "From the academy pitch to the first team. Dream big.", { name: "Deng Majok", position: "Forward", from: "Youth academy" }),
+      mk(5, "farewell", P(10, 2), teams[9], null, 5, "confirmed", "Thank you for giving me a home here. I will carry this badge with me.", { to: "A new chapter abroad" }),
+      mk(6, "free_agent", null, null, teams[11], 6, "confirmed", "", { name: "Joseph Lual", position: "Goalkeeper", from: "Free agent" }),
+      mk(7, "transfer", P(13, 1), teams[12], teams[1], 8, "pending", "", {}),
+      mk(8, "return", P(15, 3), null, teams[14], 9, "confirmed", "Home is where the team is. Ready to go again.", { from: "Time away" }),
+      mk(9, "arrival", null, null, teams[20], 12, "confirmed", "Football helped me make my first friends here.", { name: "Grace Nyandeng", position: "Defender", from: "New to the league", nophoto: true }),
+      mk(10, "loan", P(22, 0), teams[21], teams[24], 15, "confirmed", "", { loan: edAgo(-90, 10).slice(0, 10) }),
+      mk(11, "youth", null, null, teams[8], 18, "confirmed", "", { name: "Peter Ochan", position: "Midfielder", from: "Youth academy" }),
+      mk(12, "transfer", P(30, 2), teams[29], teams[16], 24, "confirmed", "", {}),
+      mk(13, "farewell", P(33, 1), teams[32], null, 30, "confirmed", "Wherever I go, I will remember the Western Conference.", { to: "A new chapter abroad" }),
+      mk(14, "transfer", P(40, 3), teams[39], teams[2], 33, "confirmed", "", {}),
+      mk(15, "arrival", null, null, teams[5], 40, "pending", "", { name: "Esther Achol", position: "Forward", private: true })
+    ] };
+    try { localStorage.setItem(TR_KEY, JSON.stringify(TR)); } catch (e) {}
+    return TR;
+  }
+  function trSave() { try { localStorage.setItem(TR_KEY, JSON.stringify(TR)); } catch (e) {} }
+  function trShort(n) { var p = String(n).trim().split(/\s+/); return p.length < 2 ? n : p[0] + " " + p[p.length - 1].charAt(0) + "."; }
+  function trRow(r, pub) {
+    var ft = teams.filter(function (t) { return t.id === r.from_team_id; })[0], tt = teams.filter(function (t) { return t.id === r.to_team_id; })[0], pl = players.filter(function (p) { return p.id === r.player_id; })[0];
+    var o = { id: r.id, player_id: pub && r.short_name ? null : r.player_id, player: pub && r.short_name ? trShort(r.player_name) : r.player_name, position: r.position, type: r.type, status: r.status, date: r.date, loan_until: r.loan_until,
+      from: { id: ft ? ft.id : null, name: ft ? ft.name : r.from_label, logo: ft ? ft.logo_url : "" }, to: { id: tt ? tt.id : null, name: tt ? tt.name : r.to_label, logo: tt ? tt.logo_url : "" }, story: r.story, photo: r.show_photo && pl ? (pl.photo || "") : "" };
+    if (!pub) { o.full_name = r.player_name; o.from_label = r.from_label; o.to_label = r.to_label; o.publish = r.publish; o.show_photo = r.show_photo; o.short_name = r.short_name; o.moved = r.moved; o.updated_at = r.updated_at; o.updated_by = r.updated_by; }
+    return o;
+  }
+  function trStats(rows) { var st = { total: 0, transfer: 0, loan: 0, arrival: 0, youth: 0, free_agent: 0, "return": 0, farewell: 0 }, yr = String(new Date().getFullYear());
+    rows.forEach(function (r) { if (r.status !== "confirmed" || String(r.date).slice(0, 4) !== yr) return; st.total++; st[r.type]++; }); return st; }
+  function trList(pub, f) {
+    var st = trStore();
+    return st.rows.filter(function (r) { return (!pub || (r.publish && r.status !== "cancelled")) && (!f.team || r.from_team_id === f.team || r.to_team_id === f.team) && (!f.type || r.type === f.type) && (!f.player || r.player_id === f.player); })
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id; }).map(function (r) { return trRow(r, pub); });
+  }
+  function transfersPublic(q) {
+    var st = trStore();
+    if (q.get("action") === "player") return { success: true, data: trList(true, { player: +q.get("player_id") }) };
+    var rows = trList(true, { team: +(q.get("team_id") || 0), type: q.get("type") || "" });
+    return { success: true, data: { moves: rows, settings: st.settings, stats: trStats(trList(true, {})) } };
+  }
+  function transfersAdmin(act, init, q) {
+    var st = trStore(), b = bodyOf(init);
+    if (act === "meta") return { success: true, data: { teams: teams.map(function (t) { return { id: t.id, name: t.name, logo: t.logo_url || "" }; }).sort(function (a, c) { return a.name.localeCompare(c.name); }), settings: st.settings, ownTeam: null, types: ["transfer", "loan", "arrival", "youth", "free_agent", "return", "farewell"] } };
+    if (act === "players") return { success: true, data: players.filter(function (p) { return p.team_id === +q.get("team_id"); }).map(function (p) { return { id: p.id, name: p.name, position: p.position }; }) };
+    if (act === "list") { var rows = trList(false, { team: +(q.get("team_id") || 0), type: q.get("type") || "" }); return { success: true, data: { moves: rows, stats: trStats(rows) } }; }
+    if (act === "settings") { st.settings = { window_open: !!b.window_open, window_start: b.window_start || "", window_end: b.window_end || "", title: b.title || "Transfer Centre", intro: b.intro || "" }; trSave(); return { success: true, data: st.settings }; }
+    if (act === "delete") { st.rows = st.rows.filter(function (r) { return r.id !== +b.id; }); trSave(); return { success: true, data: { id: +b.id } }; }
+    if (act === "save") {
+      var pl = players.filter(function (p) { return p.id === +b.player_id; })[0], name = String(b.player_name || (pl ? pl.name : "")).trim();
+      if (!name) return { success: false, message: "Enter the player's name" };
+      if (!+b.to_team_id && !b.to_label && b.type !== "farewell") return { success: false, message: "Choose the team the player is joining" };
+      var old = st.rows.filter(function (r) { return r.id === +b.id; })[0];
+      var r = { id: old ? old.id : ++st.seq, player_id: pl ? pl.id : null, player_name: name, position: b.position || (pl ? pl.position : ""), type: b.type, from_team_id: +b.from_team_id || null, from_label: b.from_label || "",
+        to_team_id: +b.to_team_id || null, to_label: b.to_label || (b.type === "farewell" ? "A new chapter abroad" : ""), date: b.date || edNow().slice(0, 10), loan_until: b.type === "loan" ? b.loan_until || null : null, status: b.status, story: b.story || "",
+        publish: !!b.publish, show_photo: !!b.show_photo, short_name: !!b.short_name, moved: old ? old.moved : false, updated_at: edNow(), updated_by: "demo" };
+      if (!r.from_team_id && !r.from_label) r.from_label = { arrival: "New to the league", youth: "Youth academy", free_agent: "Free agent", "return": "Time away" }[r.type] || "";
+      var moved = false; if (b.move_player && pl && r.to_team_id && r.status === "confirmed" && !r.moved) { r.moved = moved = true; }
+      if (old) st.rows[st.rows.indexOf(old)] = r; else st.rows.unshift(r); trSave();
+      return { success: true, data: trRow(r, false), moved: moved };
+    }
+    return { success: false, message: "Unknown action" };
+  }
   var news = [{ id: 1, title: "Matchday preview: title race heats up", slug: "matchday-preview", excerpt: "Sample news article for the demo.", content: "<p>Sample news article for the demo.</p>",
     image: "", featured_image: "", category: "News", published_at: iso(-1), date: iso(-1), created_at: iso(-1), author: "WCNL Media", status: "published" }];
 
@@ -587,9 +699,9 @@
   function edAgo(days, h) { var d = new Date(Date.now() - days * 864e5); d.setHours(h || 10, 0, 0); var p = function (n) { return String(n).padStart(2, "0"); }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":00:00"; }
   function edStore() {
     var s = null; try { s = JSON.parse(localStorage.getItem(ED_KEY) || "null"); } catch (e) {}
-    if (s && s.v === 2) return s;
+    if (s && s.v === 3) return s;
     var t0 = teams[0], t1 = teams[1], top = players.slice().sort(function (a, b) { return b.goals - a.goals; })[0];
-    s = { v: 2, seq: 100, revs: [], cats: null, pages: [], news: [
+    s = { v: 3, seq: 100, revs: [], cats: null, pages: [], news: [
       { id: 11, title: t0.name + " go top after thrilling win over " + t1.name, excerpt: "A late winner at Moi Stadium sends " + t0.name + " to the summit of the Premier Division.", image_url: "", category: "match-report", author: "WCNL Media", status: "published", published_at: edAgo(1, 18), created_at: edAgo(1, 17), updated_at: edAgo(1, 18), tags: [t0.name, t1.name, "Premier Division"], featured: true,
         seo: { title: t0.name + " top the table after late winner", description: "Match report: " + t0.name + " beat " + t1.name + " with a late goal to go top of the Western Conference Premier Division.", keyword: t0.name },
         content: "<p>" + t0.name + " moved to the top of the Premier Division with a dramatic late winner against " + t1.name + " in front of a packed crowd.</p><h2>How it happened</h2><p>The hosts dominated possession early on and deserved their lead at the break. " + t1.name + " came back strongly after half-time and levelled from a set piece.</p><blockquote>“The boys never stopped believing. That's what this club is about.” – " + t0.manager + "</blockquote><h2>Key numbers</h2><table class=\"ww-table\"><thead><tr><th>Stat</th><th>" + t0.name + "</th><th>" + t1.name + "</th></tr></thead><tbody><tr><td>Shots</td><td>14</td><td>9</td></tr><tr><td>Possession</td><td>58%</td><td>42%</td></tr><tr><td>Corners</td><td>7</td><td>3</td></tr></tbody></table><div class=\"ww-callout ww-info\"><p><strong>Next up:</strong> " + t0.name + " travel to " + teams[2].name + " on Saturday, 15:00.</p></div>" },
@@ -599,6 +711,7 @@
         content: "<p>Notes for the weekend preview…</p><ul class=\"ww-check\"><li data-checked=\"true\">Premier Division fixtures</li><li data-checked=\"false\">Quotes from managers</li><li data-checked=\"false\">Add photos</li></ul>" },
       { id: 14, title: "Season awards night announced", excerpt: "Join us to celebrate the best players, coaches and fans of the season.", image_url: "", category: "announcement", author: "League Office", status: "published", published_at: edAgo(-3, 10), created_at: edAgo(0, 7), updated_at: edAgo(0, 7), tags: ["Awards"], featured: false, seo: {},
         content: "<p>The league's annual awards night will be held at the end of the season. Tickets go on sale soon.</p>" }] };
+    edExtraNews(s);
     try { localStorage.setItem(ED_KEY, JSON.stringify(s)); } catch (e) {}
     return s;
   }
@@ -735,7 +848,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -838,6 +951,7 @@
         if (q.get("type") === "top_scorers") return { success: true, data: players.slice().sort(function (a, b) { return b.goals - a.goals; }).slice(0, +(q.get("limit") || 10)).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, teamLogo: "", position: p.position, goals: p.goals, assists: p.assists, appearances: 8 }; }) };
         return { success: true, data: q.get("team_id") ? players.filter(function (p) { return p.team_id === +q.get("team_id"); }) : players };
       case "news.php": return publicNews(q);
+      case "transfers.php": return transfersPublic(q);
       case "pages.php": return publicPages(q);
       case "wcnl_editor.php": return editorApi(act, init, q);
       case "fan_vote.php": return fanVote(q.get("action") || "current", init, q);
@@ -921,6 +1035,7 @@
       case "season_leaders.php": return seasonLeaders();
       case "player_photos.php": return playerPhotos(q.get("action") || "list", init, q);
       case "photo_albums.php": return photoAlbums(q.get("action") || "list", init, q);
+      case "transfers_admin.php": return transfersAdmin(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);

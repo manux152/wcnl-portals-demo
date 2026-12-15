@@ -399,7 +399,7 @@
     ".wpa-emptybox{border:2px dashed hsl(var(--border,214 32% 91%));border-radius:14px;padding:30px;text-align:center;grid-column:1/-1}.wpa-emptybox p{margin:6px 0 0;color:#6b7280;font-size:14px}",
     ".wpa-etop{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}.wpa-etop h1{font-size:22px;flex:1;min-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".wpa-ed{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:18px;align-items:start}",
-    ".wpa-side{border:1px solid hsl(var(--border,214 32% 91%));border-radius:14px;background:hsl(var(--card,0 0% 100%));position:sticky;top:76px;max-height:calc(100vh - 96px);display:flex;flex-direction:column;min-width:0}",
+    ".wpa-side{border:1px solid hsl(var(--border,214 32% 91%));border-radius:14px;background:hsl(var(--card,0 0% 100%));position:sticky;top:76px;max-height:calc(calc(var(--wvh,1vh)*100) - 96px);display:flex;flex-direction:column;min-width:0}",
     ".wpa-tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid hsl(var(--border,214 32% 91%))}.wpa-tabs button{background:none;border:0;padding:12px 4px;font:inherit;font-size:14px;font-weight:600;color:#6b7280;cursor:pointer;border-bottom:2px solid transparent}",
     ".wpa-tabs button[aria-selected=true]{color:inherit;border-color:#c9a227}",
     ".wpa-sb{overflow:auto;padding:14px;display:grid;gap:12px;align-content:start}",

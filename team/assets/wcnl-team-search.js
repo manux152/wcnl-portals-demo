@@ -95,9 +95,9 @@
   }
 
   var css = [
-    ".wts-ov{position:fixed;inset:0;z-index:200;background:rgba(10,15,30,.55);backdrop-filter:blur(3px);display:flex;justify-content:center;align-items:flex-start;padding:min(12vh,90px) 14px 14px;animation:wtsIn .15s ease}",
+    ".wts-ov{position:fixed;inset:0;z-index:200;background:rgba(10,15,30,.55);backdrop-filter:blur(3px);display:flex;justify-content:center;align-items:flex-start;padding:min(calc(var(--wvh,1vh)*12),90px) 14px 14px;animation:wtsIn .15s ease}",
     "@keyframes wtsIn{from{opacity:0}to{opacity:1}}",
-    ".wts-box{width:100%;max-width:620px;max-height:calc(100vh - 120px);display:flex;flex-direction:column;background:#fff;color:#0f172a;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.3);overflow:hidden;border-top:4px solid #c9a227}",
+    ".wts-box{width:100%;max-width:620px;max-height:calc(calc(var(--wvh,1vh)*100) - 120px);display:flex;flex-direction:column;background:#fff;color:#0f172a;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.3);overflow:hidden;border-top:4px solid #c9a227}",
     ".wts-in{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #e5e7eb}",
     ".wts-in svg{flex:none;color:#64748b}.wts-in input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:17px}",
     ".wts-x{border:0;background:#f1f5f9;color:#334155;border-radius:8px;padding:4px 9px;font-size:12px;font-weight:600;cursor:pointer}",
@@ -112,7 +112,7 @@
     ".wts-foot{display:flex;gap:14px;justify-content:flex-end;padding:8px 16px;border-top:1px solid #e5e7eb;font-size:12px;color:#64748b}.wts-foot kbd{font:inherit;font-size:11px;padding:1px 5px;border:1px solid #cbd5e1;border-radius:4px}",
     "html.dark .wts-box{background:#0f172a;color:#e5e7eb}html.dark .wts-in,html.dark .wts-foot{border-color:#1f2937}html.dark .wts-it:hover,html.dark .wts-it.on{background:#1e293b}",
     "html.dark .wts-x{background:#1e293b;color:#cbd5e1}html.dark .wts-ic{background:#c9a227;color:#0a1f44}",
-    "@media(max-width:640px){.wts-ov{padding:10px}.wts-box{max-height:calc(100vh - 20px)}.wts-foot{display:none}}"
+    "@media(max-width:640px){.wts-ov{padding:10px}.wts-box{max-height:calc(calc(var(--wvh,1vh)*100) - 20px)}.wts-foot{display:none}}"
   ].join("\n");
   var ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>';
   W.teamSearchIcon = ICON;

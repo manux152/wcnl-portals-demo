@@ -45,7 +45,7 @@
 
   /* ---------- styles ---------- */
   var css = [
-    ".wap-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(10,20,40,.55);display:flex;align-items:flex-start;justify-content:center;padding:6vh 14px;overflow:auto;animation:wapf .15s ease}",
+    ".wap-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(10,20,40,.55);display:flex;align-items:flex-start;justify-content:center;padding:calc(var(--wvh,1vh)*6) 14px;overflow:auto;animation:wapf .15s ease}",
     "@keyframes wapf{from{opacity:0}to{opacity:1}}",
     ".wap-m{background:#fff;color:#0f172a;border-radius:14px;width:100%;max-width:560px;box-shadow:0 24px 60px rgba(0,0,0,.3);font-family:Roboto,system-ui,-apple-system,Segoe UI,Arial,sans-serif;border-top:4px solid #c9a227}",
     ".wap-h{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #e5e7eb}",

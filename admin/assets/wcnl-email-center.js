@@ -130,10 +130,37 @@
   }
   function kpi(n, l) { return el("div", { class: "ec-kpi" }, [el("b", { text: String(n) }), el("span", { text: l })]); }
 
+  // ------------------------------------------------------------ template groups (Update 64)
+  var TGROUPS = [
+    ["Accounts and sign-in", ["account_created", "login_code", "new_device", "password_reset", "password_changed"]],
+    ["Matches", ["fixture_reminder", "result_published", "fixture_changed", "fixture_postponed", "weekly_fixtures"]],
+    ["Players and registration", ["player_registered", "email_check", "player_approved", "player_rejected", "registration_closing"]],
+    ["Teams joining the league", ["team_invite", "team_received", "team_approved", "team_rejected"]],
+    ["Payments", ["payment_link", "payment_received", "payment_reminder", "payment_overdue"]],
+    ["Discipline", ["suspension_notice", "suspension_served", "fine_issued"]],
+    ["Transfers and loans", ["transfer_confirmed", "transfer_window_open", "transfer_window_closed", "loan_ending"]],
+    ["League office alerts", ["missing_results", "admin_payment", "admin_new_application"]]
+  ];
+  function tGroup(slug) { for (var i = 0; i < TGROUPS.length; i++) if (TGROUPS[i][1].indexOf(slug) >= 0) return TGROUPS[i][0]; return "Other automatic emails"; }
+  /** [[group label, [templates]]...]: your templates first, then automatic ones by site area. */
+  function groupedTemplates(tpls) {
+    var out = [["Ready to send and your templates", tpls.filter(function (t) { return t.category !== "automation"; })]], by = {};
+    tpls.forEach(function (t) { if (t.category === "automation") { var g = tGroup(t.slug); (by[g] = by[g] || []).push(t); } });
+    TGROUPS.map(function (g) { return g[0]; }).concat(["Other automatic emails"]).forEach(function (g) {
+      if (!by[g]) return;
+      var order = (TGROUPS.filter(function (x) { return x[0] === g; })[0] || [0, []])[1];
+      by[g].sort(function (a, b) { return order.indexOf(a.slug) - order.indexOf(b.slug); });
+      out.push(["Automatic: " + g, by[g]]);
+    });
+    return out.filter(function (g) { return g[1].length; });
+  }
+
   // ------------------------------------------------------------ compose
   function compose(box, root) {
     var tpls = state.templates || [];
-    var tsel = el("select", null, [el("option", { value: "", text: "Blank message" })].concat(tpls.map(function (t) { return el("option", { value: t.slug, text: t.name + (t.category === "automation" ? " (automatic)" : "") }); })));
+    var tsel = el("select", null, [el("option", { value: "", text: "Blank message" })].concat(groupedTemplates(tpls).map(function (g) {
+      return el("optgroup", { label: g[0] }, g[1].map(function (t) { return el("option", { value: t.slug, text: t.name }); }));
+    })));
     var subject = el("input", { type: "text", maxlength: "255", placeholder: "Subject" });
     var pv = previewFrame();
     var mode = "bulk";
@@ -251,9 +278,9 @@
     function drawList() {
       list.innerHTML = "";
       list.appendChild(el("button", { type: "button", class: "ec-btn ec-gold", text: "+ New template", onclick: function () { open(null); } }));
-      [["custom", "Your templates"], ["automation", "Automatic emails"]].forEach(function (g) {
-        var ts = (state.templates || []).filter(function (t) { return (t.category === "automation") === (g[0] === "automation"); });
-        list.appendChild(el("div", { class: "ec-sub", text: g[1] }));
+      groupedTemplates(state.templates || []).forEach(function (g) {
+        var ts = g[1];
+        list.appendChild(el("div", { class: "ec-sub", text: g[0] + " (" + ts.length + ")" }));
         ts.forEach(function (t) { list.appendChild(el("button", { type: "button", class: "ec-titem", onclick: function () { open(t); } }, [el("strong", { text: t.name }), el("span", { text: t.subject })])); });
       });
     }
@@ -280,13 +307,36 @@
     ["team_invite", "Team invitation", "Sent when you invite a team from Team Applications. The link opens a private application form."],
     ["team_received", "Team application received", "Sent when a team applies to join the league."],
     ["team_approved", "Team accepted", "Sent when a team is accepted (after payment if there is a team fee)."],
-    ["team_rejected", "Team not accepted", "Sent when a team application is rejected (includes the reason you type)."]
+    ["team_rejected", "Team not accepted", "Sent when a team application is rejected (includes the reason you type)."],
+    ["fixture_changed", "Fixture changed", "Emails both teams' managers and coaches when a match's date, kick-off time or venue changes, listing what changed."],
+    ["fixture_postponed", "Match postponed or cancelled", "Emails both teams' staff when a match is marked postponed or cancelled."],
+    ["weekly_fixtures", "Weekly fixtures for team staff", "Once a week, each team's managers and coaches get their matches for the next 7 days."],
+    ["missing_results", "Missing results alert", "Once a day, admins get a list of matches that finished more than 3 hours ago without a score."],
+    ["suspension_notice", "Suspension notice", "Emails the team's staff when a player gets a match ban (from cards or Disciplinary)."],
+    ["suspension_served", "Suspension served", "Tells the team's staff when a banned player has served the ban and can play again."],
+    ["fine_issued", "Fine issued", "Emails the team's staff when a fine is added to Payments, with the amount and due date."],
+    ["payment_reminder", "Payment due soon", "Reminds whoever owes a charge a few days before it is due (team staff, or the player or club that applied)."],
+    ["payment_overdue", "Payment overdue", "Sent once a week (up to 3 times) when a charge is past its due date and not fully paid."],
+    ["admin_payment", "Payment received alert", "Tells admins each time an online payment (M-Pesa, MTN, Airtel or card) comes in."],
+    ["admin_new_application", "New application alert", "Tells admins when a player registers or a team applies, with a link to review it."],
+    ["registration_closing", "Player registration closing soon", "Reminds every team's managers and coaches before the player registration deadline (set in Player Registration)."],
+    ["transfer_confirmed", "Transfer confirmed", "Emails both clubs' staff when the league office confirms a transfer or loan in Transfers Desk."],
+    ["transfer_window_open", "Transfer window open", "Tells every team's staff when the transfer window opens."],
+    ["transfer_window_closed", "Transfer window closed", "Tells every team's staff when the transfer window closes."],
+    ["loan_ending", "Loan ending soon", "Reminds both clubs before a player's loan ends."]
   ];
+  var AUTO_TPL = { email_verify: "login_code" };
   function automations(box) {
     var set = state.settings, auto = JSON.parse(JSON.stringify(set.automations || {}));
     var tpls = state.templates || [], st = status();
     var card = el("section", { class: "ec-card" }, [el("h2", { text: "Automatic emails" }), el("p", { class: "ec-muted", text: "These go out by themselves when something happens. Turn each one on or off and pick its template." })]);
-    AUTOS.forEach(function (a) {
+    var lastGroup = "";
+    AUTOS.slice().sort(function (x, y) {
+      var gi = function (a) { var g = tGroup(AUTO_TPL[a[0]] || a[0]); for (var i = 0; i < TGROUPS.length; i++) if (TGROUPS[i][0] === g) return i; return 99; };
+      return gi(x) - gi(y) || AUTOS.indexOf(x) - AUTOS.indexOf(y);
+    }).forEach(function (a) {
+      var grp = tGroup(AUTO_TPL[a[0]] || a[0]);
+      if (grp !== lastGroup) { lastGroup = grp; card.appendChild(el("h3", { class: "ec-agroup", text: grp })); }
       var cfg = auto[a[0]] || (auto[a[0]] = { enabled: false, template: a[0] });
       var on = el("input", { type: "checkbox", checked: cfg.enabled, onchange: function () { cfg.enabled = on.checked; } });
       var ts = el("select", { onchange: function () { cfg.template = ts.value; } }, tpls.map(function (t) { return el("option", { value: t.slug, text: t.name }); })); ts.value = cfg.template;
@@ -299,15 +349,23 @@
         var hb = el("input", { type: "number", min: "1", max: "168", value: String(cfg.hours_before || 24), oninput: function () { cfg.hours_before = +hb.value; } });
         extra = field("Hours before kick-off", hb);
       }
+      if (cfg.days_before != null) {
+        var db = el("input", { type: "number", min: "1", max: "60", value: String(cfg.days_before), oninput: function () { cfg.days_before = +db.value; } });
+        extra = field("Days before", db);
+      }
+      if (a[0] === "weekly_fixtures") {
+        var wd = el("select", { onchange: function () { cfg.weekday = +wd.value; } }, ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(function (d, i) { return el("option", { value: String(i + 1), text: d }); }));
+        wd.value = String(cfg.weekday || 1); extra = field("Send on", wd);
+      }
       card.appendChild(el("div", { class: "ec-auto" }, [
         el("label", { class: "ec-switch" }, [on, el("span", null, [el("strong", { text: a[1] }), el("small", { text: a[2] })])]),
         el("div", { class: "ec-auto-opts" }, [field("Template", ts), extra])
       ]));
     });
-    card.appendChild(el("div", { class: "ec-cron" }, [el("strong", { text: "Scheduled emails (reminders and results)" }),
+    card.appendChild(el("div", { class: "ec-cron" }, [el("strong", { text: "Scheduled emails (reminders, results, changes, alerts)" }),
       el("p", { class: "ec-muted", text: "They are checked whenever an admin opens this page. For reliable timing, add a cron job in your hosting panel that opens this link every 15 minutes:" }),
       el("code", { text: set.cron_url || "" }),
-      el("button", { type: "button", class: "ec-btn", text: "Run now", onclick: function () { req("run_scheduled", {}).then(function (j) { say(st, "Sent " + j.data.reminders + " reminder(s) and " + j.data.results + " result email(s).", "ok"); }).catch(function (e) { say(st, e.message, "err"); }); } })]));
+      el("button", { type: "button", class: "ec-btn", text: "Run now", onclick: function () { req("run_scheduled", {}).then(function (j) { say(st, "Sent " + j.data.reminders + " reminder(s), " + j.data.results + " result email(s) and " + (j.data.events || 0) + " other automatic email(s).", "ok"); }).catch(function (e) { say(st, e.message, "err"); }); } })]));
     card.appendChild(el("div", { class: "ec-row" }, [el("button", { type: "button", class: "ec-btn ec-gold", text: "Save automations", onclick: function () {
       var s = JSON.parse(JSON.stringify(set)); s.automations = auto; delete s.smtp_pass_set; delete s.cron_url;
       say(st, "Saving…"); req("save_settings", s).then(function (j) { state.settings = j.data; say(st, "Saved.", "ok"); }).catch(function (e) { say(st, e.message, "err"); });
@@ -415,7 +473,7 @@
     ".ec-src{border:0!important;border-radius:0!important;font-family:Consolas,monospace!important;font-size:13px!important}",
     ".ec-pwrap{display:grid;gap:6px}.ec-plabel{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:" + NAVY + "}.ec-psubj{font-size:13px;color:#374151}",
     ".ec-preview{width:100%;height:620px;border:1px solid #d8cfa8;border-radius:8px;background:#eef1f6}",
-    ".ec-tlist{display:grid;gap:6px}.ec-titem{display:grid;text-align:left;gap:2px;border:1px solid #eadfb8;border-left:4px solid " + GOLD + ";background:#fff;border-radius:8px;padding:8px 10px;cursor:pointer}",
+    ".ec-tlist{display:grid;gap:6px}.ec-agroup{margin:18px 0 4px;padding-bottom:4px;border-bottom:2px solid " + GOLD + ";color:" + NAVY + ";font-size:15px;font-weight:700}html.dark .ec-agroup{color:#e8c95a}.ec-titem{display:grid;text-align:left;gap:2px;border:1px solid #eadfb8;border-left:4px solid " + GOLD + ";background:#fff;border-radius:8px;padding:8px 10px;cursor:pointer}",
     ".ec-titem:hover{background:#fbf7e9}.ec-titem span{font-size:12px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".ec-auto{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;padding:12px;border:1px solid #eadfb8;border-radius:10px}@media(max-width:800px){.ec-auto{grid-template-columns:1fr}}",
     ".ec-auto-opts{display:grid;gap:8px}.ec-switch{display:flex;gap:10px;align-items:flex-start}.ec-switch input{margin-top:4px;width:18px;height:18px;accent-color:" + NAVY + "}",

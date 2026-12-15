@@ -88,10 +88,10 @@
     ".ws-revs button:hover{border-color:hsl(var(--border,214 32% 91%));background:hsl(var(--muted,210 40% 96%))}.ws-revs small{grid-column:1/-1;color:hsl(var(--muted-foreground,215 16% 47%))}",
     ".ws-banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;color:#78350f;margin-bottom:12px;font-size:14px}.ws-banner .sp{flex:1}",
     /* modal */
-    ".ws-ov{position:fixed;inset:0;z-index:2147483300;background:rgba(10,20,40,.6);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}",
+    ".ws-ov{position:fixed;inset:0;z-index:2147483300;background:rgba(10,20,40,.6);display:flex;align-items:flex-start;justify-content:center;padding:calc(var(--wvh,1vh)*4) 12px;overflow:auto}",
     ".ws-m{background:hsl(var(--card,0 0% 100%));color:hsl(var(--foreground,222 47% 11%));border-radius:14px;width:100%;max-width:560px;box-shadow:0 24px 60px rgba(0,0,0,.35);border-top:4px solid #c9a227;overflow:hidden}",
     ".ws-m.wide{max-width:1120px}.ws-mh{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid hsl(var(--border,214 32% 91%))}.ws-mh h3{margin:0;font-size:17px;flex:1}",
-    ".ws-mb{padding:16px 18px;max-height:72vh;overflow:auto}.ws-mf{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid hsl(var(--border,214 32% 91%));flex-wrap:wrap}",
+    ".ws-mb{padding:16px 18px;max-height:calc(var(--wvh,1vh)*72);overflow:auto}.ws-mf{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid hsl(var(--border,214 32% 91%));flex-wrap:wrap}",
     ".ws-x{border:0;background:transparent;font-size:22px;cursor:pointer;color:inherit;padding:2px 8px;border-radius:8px}",
     ".ws-dev{display:flex;gap:4px}.ws-frame{margin:0 auto;transition:max-width .25s;border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;overflow:hidden;background:#fff;color:#0f172a}",
     ".ws-art{padding:28px 30px}.ws-art .cat{display:inline-block;background:#c9a227;color:#0a1f44;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding:3px 9px;border-radius:5px}",

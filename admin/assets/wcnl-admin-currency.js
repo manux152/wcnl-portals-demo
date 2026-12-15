@@ -21,7 +21,7 @@
   }
   var css = [
     ".wcu-bg{position:fixed;inset:0;background:rgba(2,6,23,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}",
-    ".wcu-m{background:hsl(var(--card,0 0% 100%));color:inherit;border-radius:14px;width:min(640px,100%);max-height:90vh;overflow:auto;padding:18px;border:1px solid #c9a227}",
+    ".wcu-m{background:hsl(var(--card,0 0% 100%));color:inherit;border-radius:14px;width:min(640px,100%);max-height:calc(var(--wvh,1vh)*90);overflow:auto;padding:18px;border:1px solid #c9a227}",
     ".wcu-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.wcu-h h3{margin:0;font-size:19px}.wcu-x{background:none;border:0;font-size:24px;cursor:pointer;color:inherit}",
     ".wcu-m p{margin:0 0 10px;font-size:13.5px;color:hsl(var(--muted-foreground,215 16% 47%));line-height:1.5}",
     ".wcu-g{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px 14px;margin-bottom:10px}",

@@ -185,7 +185,7 @@
       ".wpf-cam{position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-radius:50%;background:#0a1f44;color:#e6c65a;border:1.5px solid #c9a227;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .15s;z-index:2}",
       ".wpf-av:hover>.wpf-cam,.wpf-cam:focus-visible{opacity:1}@media (hover:none){.wpf-cam{opacity:.95}}",
       ".wpf-bg{position:fixed;inset:0;background:rgba(2,6,23,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}",
-      ".wpf-m{background:hsl(var(--card,0 0% 100%));color:hsl(var(--foreground,222 47% 11%));border-radius:14px;width:min(560px,100%);max-height:90vh;overflow:auto;padding:18px;border:1px solid #c9a227}",
+      ".wpf-m{background:hsl(var(--card,0 0% 100%));color:hsl(var(--foreground,222 47% 11%));border-radius:14px;width:min(560px,100%);max-height:calc(var(--wvh,1vh)*90);overflow:auto;padding:18px;border:1px solid #c9a227}",
       ".wpf-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.wpf-h h3{margin:0;font-size:19px;font-weight:700}.wpf-x{background:none;border:0;font-size:24px;cursor:pointer;color:inherit}",
       ".wpf-row{display:flex;gap:18px;align-items:center}.wpf-txt{min-width:0}.wpf-txt p{margin:0 0 12px;font-size:13.5px;line-height:1.5;color:hsl(var(--muted-foreground,215 16% 47%))}",
       ".wpf-pv{flex:none;width:112px;height:112px;border-radius:50%;overflow:hidden;border:3px solid #c9a227;background:linear-gradient(135deg,#0a1f44,#1d3d7a);color:#e6c65a;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:700}",

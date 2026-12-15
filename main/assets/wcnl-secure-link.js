@@ -178,7 +178,7 @@
   function css() {
     var s = el("style", { "data-wcnl": "secure-link" });
     s.textContent = [
-      ".wsl-wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:0 14px 24px;box-sizing:border-box}",
+      ".wsl-wrap{min-height:calc(var(--wvh,1vh)*100);display:flex;flex-direction:column;align-items:center;padding:0 14px 24px;box-sizing:border-box}",
       ".wsl-top{width:100%;max-width:720px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 2px}",
       ".wsl-brand{display:flex;align-items:center;gap:10px;color:#0a1f44;text-decoration:none;font-weight:800;min-width:0}.wsl-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".wsl-crest{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;background:#0a1f44;color:#e6c65a;border:2px solid #c9a227;font-size:12px;letter-spacing:.04em}",

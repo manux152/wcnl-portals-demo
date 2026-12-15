@@ -285,9 +285,30 @@
   }
 
   // ---------------------------------------------------------------- intents
+  // ---------------------------------------------------------------- AI backup (Update 59)
+  // Only when Admin > AI Settings has "Website assistant" on: questions the data can't answer go to api/assistant_ai.php.
+  var aiState = null, hist = [];
+  function aiBase() { var c = window.WNCL_CONFIG || window.WCNL_CONFIG || {}; return c.PORTAL === "team" ? String(c.MAIN_SITE_BASE || "https://westcnl.com").replace(/\/+$/, "") + "/api" : "/api"; }
+  function textOf(nodes) { return (nodes || []).map(function (n) { return typeof n === "string" ? n : (n && n.textContent) || ""; }).join(" ").replace(/\s+/g, " ").trim().slice(0, 600); }
+  function askAI(q) {
+    if (aiState === false) return Promise.resolve(null);
+    return fetch(aiBase() + "/assistant_ai.php?action=ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, history: hist.slice(-6) }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.off) aiState = false; if (j && j.limited) return j.message; return j && j.success && j.answer ? j.answer : null; })
+      .catch(function () { return null; });
+  }
   function answer(raw, cfgA, ctx) {
     ctx = ctx || {};
     return data().then(function () { return route(raw, cfgA || {}, ctx); })
+      .then(function (res) {
+        if (!res || !res.fallback) { hist.push({ role: "user", content: String(raw) }, { role: "assistant", content: textOf(res && res.nodes) }); return res; }
+        return askAI(String(raw)).then(function (ai) {
+          if (!ai) return res;
+          hist.push({ role: "user", content: String(raw) }, { role: "assistant", content: ai }); hist = hist.slice(-12);
+          var note = document.createElement("small"); note.className = "wx-muted wx-ai-note"; note.textContent = "AI answer: please double-check important details.";
+          return { nodes: [ai, note], followups: res.followups };
+        });
+      })
       .catch(function (e) { if (window.console) console.warn("[assistant]", e); return { nodes: ["I couldn't reach the league data just now. Please try again in a moment."] }; });
   }
 
@@ -591,7 +612,8 @@
     if (sug.length) out6.push("Did you mean: " + sug.join(", ") + "?");
     if (cfgA.contact_text) out6.push(cfgA.contact_text);
     out6.push(link("/contact", "Contact us"));
-    return R(out6, sug.length ? sug.map(function (s) { return "Tell me about " + s; }) : ["What can you do?", "Who is top of the table?", "Upcoming fixtures"]);
+    var fb = R(out6, sug.length ? sug.map(function (s) { return "Tell me about " + s; }) : ["What can you do?", "Who is top of the table?", "Upcoming fixtures"]);
+    fb.fallback = true; return fb;
   }
 
   W.brain = { answer: answer, _norm: norm, _dateRange: dateRange };

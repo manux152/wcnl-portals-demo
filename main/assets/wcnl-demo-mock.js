@@ -874,6 +874,59 @@
     try { localStorage.setItem(CUR_KEY, JSON.stringify(n)); } catch (e) {}
     return { success: true, data: n, message: "Saved" };
   }
+  // ---- AI Settings (Update 59). Demo only: keys are never stored, only a masked marker; no provider is called.
+  var AI_PROV = [
+    { key: "gemini", name: "Google Gemini", tier: "both", default_model: "gemini-2.5-flash", models: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"], key_url: "https://aistudio.google.com/app/apikey" },
+    { key: "groq", name: "Groq (Llama, GPT-OSS)", tier: "both", default_model: "llama-3.3-70b-versatile", models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b", "openai/gpt-oss-20b"], key_url: "https://console.groq.com/keys" },
+    { key: "openrouter", name: "OpenRouter (free models)", tier: "both", default_model: "meta-llama/llama-3.3-70b-instruct:free", models: ["meta-llama/llama-3.3-70b-instruct:free"], key_url: "https://openrouter.ai/settings/keys" },
+    { key: "openai", name: "OpenAI (ChatGPT)", tier: "paid", default_model: "gpt-6-luna", models: ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"], key_url: "https://platform.openai.com/api-keys" },
+    { key: "anthropic", name: "Anthropic (Claude)", tier: "paid", default_model: "claude-haiku-5-5", models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"], key_url: "https://console.anthropic.com/settings/keys" },
+    { key: "custom", name: "Other (OpenAI-compatible)", tier: "both", default_model: "", models: [], key_url: "" }];
+  var AI_FEAT = [
+    { key: "writer", name: "Admin writing tools", description: "News article, headline and excerpt writer, statistics insights and season reports in the admin panel." },
+    { key: "coach", name: "Coach portal", description: "Opponent analysis, formation and substitution ideas for coaches." },
+    { key: "assistant", name: "Website assistant", description: "When the chat assistant on the public site cannot answer from the league data, it asks the AI (with the league data as context)." }];
+  function aiGet() {
+    var d = { mode: "off", features: { writer: true, coach: true, assistant: false }, limits: { free_daily: 200, paid_daily: 100, visitor_hourly: 10 },
+      free: { provider: "gemini", model: "gemini-2.5-flash", base_url: "" }, paid: { provider: "openai", model: "gpt-6-luna", base_url: "" }, max_tokens: 1500, assistant_note: "", key_free: "", key_paid: "" };
+    try { var x = JSON.parse(localStorage.getItem("wcnl:demoAi") || "null"); if (x) for (var k in x) d[k] = x[k]; } catch (e) {}
+    d.has_key = { free: !!d.key_free, paid: !!d.key_paid }; d.env_openai = false; return d;
+  }
+  function aiUse() { try { return JSON.parse(localStorage.getItem("wcnl:demoAiUse") || "[]"); } catch (e) { return []; } }
+  function aiLog(slot, feature, ok, err) { var u = aiUse(); u.push({ day: new Date().toISOString().slice(0, 10), slot: slot, feature: feature, ok: ok ? 1 : 0, error: err || "", created_at: new Date().toISOString().slice(0, 19).replace("T", " ") }); try { localStorage.setItem("wcnl:demoAiUse", JSON.stringify(u.slice(-300))); } catch (e) {} }
+  function aiUsage() {
+    var u = aiUse(), today = new Date().toISOString().slice(0, 10), t = { free: 0, paid: 0, failed: 0 }, wk = {};
+    u.forEach(function (r) { if (r.day === today) { if (r.ok) t[r.slot]++; else t.failed++; } var k = r.day + r.slot; wk[k] = wk[k] || { day: r.day, slot: r.slot, ok: 0, failed: 0, tokens: 0 }; if (r.ok) wk[k].ok++; else wk[k].failed++; });
+    return { today: t, week: Object.keys(wk).map(function (k) { return wk[k]; }), by_feature: {}, recent_errors: u.filter(function (r) { return !r.ok; }).slice(-5).reverse().map(function (r) { return { slot: r.slot, feature: r.feature, provider: "", error: r.error, created_at: r.created_at }; }) };
+  }
+  function aiMask(k) { return k.length <= 8 ? "••••••" : k.slice(0, 4) + "••••••" + k.slice(-4); }
+  function aiSettingsApi(act, init) {
+    var b = bodyOf(init), s = aiGet();
+    if (act === "save") {
+      ["mode", "features", "limits", "free", "paid", "max_tokens", "assistant_note"].forEach(function (k) { if (b[k] != null) s[k] = b[k]; });
+      ["free", "paid"].forEach(function (sl) { if (b["key_" + sl] != null) s["key_" + sl] = b["key_" + sl] ? aiMask(String(b["key_" + sl])) : ""; });
+      delete s.has_key; delete s.env_openai; try { localStorage.setItem("wcnl:demoAi", JSON.stringify(s)); } catch (e) {}
+      return { success: true, data: aiGet(), message: "AI settings saved" };
+    }
+    var slot = b.slot === "paid" ? "paid" : "free", c = s[slot];
+    if (act === "models") { if (!s["key_" + slot]) return { success: false, message: "No API key saved" }; var p = AI_PROV.filter(function (x) { return x.key === c.provider; })[0]; return { success: true, models: (p && p.models) || [] }; }
+    if (act === "test") {
+      if (!s["key_" + slot]) { aiLog(slot, "test", false, "No API key saved"); return { success: false, message: "No API key saved" }; }
+      aiLog(slot, "test", true); return { success: true, reply: "Demo preview: in the live site this is the provider's real reply.", ms: 640, provider: c.provider, model: c.model };
+    }
+    if (act === "generate") {
+      if (s.mode === "off") return { success: false, off: true, message: "AI is switched off. Turn it on in Admin > AI Settings." };
+      if (!s.features.writer) return { success: false, off: true, message: "AI is switched off for this feature in Admin > AI Settings." };
+      var order = { free: ["free"], paid: ["paid"], free_then_paid: ["free", "paid"], paid_then_free: ["paid", "free"] }[s.mode] || ["free"];
+      var sl = order.filter(function (x) { return s["key_" + x]; })[0];
+      if (!sl) { aiLog(order[0], "writer", false, "No API key saved"); return { success: false, message: order.map(function (x) { return (x === "free" ? "Free" : "Paid") + " AI: No API key saved"; }).join(" · ") }; }
+      aiLog(sl, "writer", true);
+      var t = String(b.prompt || "").slice(0, 160);
+      var out = { title: "Match Report: " + t.replace(/\.$/, ""), excerpt: "Demo preview text. On the live site the AI writes a 2-3 sentence summary about: " + t, improve: t, article: "Demo preview text. On the live site the AI writes a full article here, based on: “" + t + "”" }[b.kind] || t;
+      return { success: true, text: out, slot: sl };
+    }
+    return { success: true, data: { settings: s, providers: AI_PROV, features: AI_FEAT, usage: aiUsage() } };
+  }
   function userPhotos(act, init) {
     var key = "wcnl:demoUserPhotos", m = {}; try { m = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) {}
     var me = demoUser(), meId = me.id || 1, b = bodyOf(init);
@@ -1128,7 +1181,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|currency|user_photos)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|currency|user_photos|ai_settings|assistant_ai)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1322,6 +1375,8 @@
       case "player_register.php": return regPublic(q.get("action") || (init && init.method === "POST" ? "submit" : "status"), init, q);
       case "currency.php": return currencyApi(q.get("action") || "", init);
       case "user_photos.php": return userPhotos(q.get("action") || "list", init);
+      case "ai_settings.php": return aiSettingsApi(q.get("action") || "get", init);
+      case "assistant_ai.php": return { success: false, off: true, on: false, message: "AI answers are switched off in the demo" };
       case "player_registrations.php": return regAdmin(q.get("action") || "list", init, q);
       case "transfers_admin.php": return transfersAdmin(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);

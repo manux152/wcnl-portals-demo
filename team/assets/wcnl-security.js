@@ -25,14 +25,16 @@
       .then(function (j) { if (!j || !j.data) throw 0; return j.data; }).catch(function () { return load(i + 1); });
   }
   var cached = null; try { cached = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) {}
-  if (cached && cached.d && Date.now() - cached.t < 5 * 60 * 1000) apply(cached.d);
+  if (cached && cached.d && Date.now() - cached.t < 60 * 1000) apply(cached.d);
   else load(0).then(function (d) { if (!d) return; try { sessionStorage.setItem(KEY, JSON.stringify({ t: Date.now(), d: d })); } catch (e) {} apply(d); });
 
   var applied = false;
   function apply(d) {
     if (applied) return; applied = true;
-    var deter = d.screenshots === "deter" && (PORTAL === "admin" || d.shot_scope === "all");
+    var on = d.screenshots === "deter" || d.screenshots === "strict";
+    var deter = on && (PORTAL === "admin" || d.shot_scope === "all");
     if (deter) deterShots();
+    if (deter && d.screenshots === "strict") strictShots();
     if (d.copy_protect && PORTAL !== "admin") noCopy();
     if (PORTAL === "admin" && d.watermark) watermark();
     if (PORTAL === "admin" && +d.idle_minutes > 0) idle(+d.idle_minutes);
@@ -64,6 +66,29 @@
     document.addEventListener("dragstart", function (e) { if (e.target && e.target.tagName === "IMG") e.preventDefault(); }, true);
     window.addEventListener("beforeprint", function () { hide(); });
     window.addEventListener("afterprint", function () { setTimeout(show, 200); });
+  }
+  /* Strict mode. Phones (iPhone and Android) never tell a web page that a screenshot or screen recording
+     is being taken, so the only real protection is to keep the page blurred unless someone is touching it:
+     taking a screenshot means pressing the phone's buttons, and the picture then shows the blurred page.
+     On computers the page blurs as soon as the mouse leaves the window (where capture tools are). */
+  function strictShots() {
+    var root = document.documentElement, touch = window.matchMedia && matchMedia("(pointer:coarse)").matches, t = null, HOLD = 1200;
+    root.classList.add("wsec-strict");
+    css("html.wsec-strict.wsec-hide body::after{content:'" + (touch ? "Touch the screen to view" : "Move the mouse here to view") + "'}html.wsec-strict.wsec-hide body>*:not(.wsec-keep){filter:blur(26px) saturate(.6)!important}", "wsec-strict-css");
+    function typing() { var a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || (a && a.isContentEditable); }
+    function reveal() { if (document.visibilityState !== "visible") return; root.classList.remove("wsec-hide"); clearTimeout(t); t = setTimeout(cover, HOLD); }
+    function cover() { if (typing()) { t = setTimeout(cover, HOLD); return; } root.classList.add("wsec-hide"); }
+    if (touch) {
+      var held = false;
+      ["touchstart", "touchmove", "pointerdown", "scroll", "wheel", "keydown", "input"].forEach(function (ev) { window.addEventListener(ev, function () { if (ev === "touchstart" || ev === "pointerdown") held = true; reveal(); }, { passive: true, capture: true }); });
+      ["touchend", "touchcancel", "pointerup"].forEach(function (ev) { window.addEventListener(ev, function () { held = false; clearTimeout(t); t = setTimeout(cover, HOLD); }, { passive: true, capture: true }); });
+      setInterval(function () { if (held) reveal(); }, 500);
+      cover();
+    } else {
+      document.addEventListener("mouseleave", function () { clearTimeout(t); root.classList.add("wsec-hide"); });
+      document.addEventListener("mouseenter", function () { if (document.hasFocus()) root.classList.remove("wsec-hide"); });
+      document.addEventListener("mousemove", function () { if (document.hasFocus() && root.classList.contains("wsec-hide")) root.classList.remove("wsec-hide"); }, { passive: true });
+    }
   }
   function clearClip() { try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText("").catch(function () {}); } catch (e) {} }
 

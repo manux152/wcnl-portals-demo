@@ -57,11 +57,12 @@
 
       // --- screenshots
       body.appendChild(el("section", { class: "wa-card" }, [el("h2", { text: "Screenshots and copying" }),
-        choice("wsc-shot", [["allow", "Allow screenshots", "Nothing changes."], ["deter", "Discourage screenshots", "The page blurs when someone switches apps or uses a capture tool, Print Screen hides it, printing and saving images are blocked."]], S.screenshots, function (v) { S.screenshots = v; dirty(); }),
+        choice("wsc-shot", [["allow", "Allow screenshots", "Nothing changes."], ["deter", "Discourage screenshots", "The page blurs when someone switches apps or uses a capture tool, Print Screen hides it, printing and saving images are blocked."],
+          ["strict", "Strict: blurred unless touched", "Everything above, and on phones the page stays blurred unless a finger is on the screen (a screenshot shows the blur). On computers it blurs when the mouse leaves the page."]], S.screenshots, function (v) { S.screenshots = v; dirty(); }),
         field("Where", (function () { var s = el("select", { class: "wsc-in", onchange: function () { S.shot_scope = s.value; dirty(); } }, [el("option", { value: "admin", text: "Admin panel only" }), el("option", { value: "all", text: "Admin panel and the public websites" })]); s.value = S.shot_scope; return s; })()),
         toggle("Watermark the admin panel", "Shows the signed-in person's name and the time faintly over every admin page, so a photo or screenshot shows who took it.", S.watermark, function (v) { S.watermark = v; dirty(); }),
         toggle("Stop copying on the public websites", "Visitors can't select and copy text or save images (form fields still work).", S.copy_protect, function (v) { S.copy_protect = v; dirty(); }),
-        el("p", { class: "wsc-note", text: "Honest note: no website can fully stop screenshots. Phones and computers can always capture what is on screen, or someone can photograph it. These options make it harder and traceable." })]));
+        el("p", { class: "wsc-note", text: "Honest note: iPhones and Android phones never tell a website that a screenshot is being taken, so no website can detect or block one. Only Strict mode protects phone screenshots, by keeping the page blurred unless it is being touched. A photo of the screen from another phone can't be stopped; the watermark makes it traceable." })]));
 
       // --- VPN
       var scopeBox = el("div", { class: "wsc-sub" }, [
@@ -129,7 +130,7 @@
         el("button", { type: "button", class: "wa-btn", text: "Undo", onclick: function () { draw(D); } }),
         el("button", { type: "button", class: "wa-btn wa-primary", text: "Save security settings", onclick: function (e) {
           var b = e.target; b.disabled = true;
-          call("action=save", S).then(function (j) { try { sessionStorage.removeItem("wcnl:sec:admin"); } catch (x) {} draw(j.data); say(j.message, "ok"); }).catch(function (er) { b.disabled = false; say(er.message, "err"); });
+          call("action=save", S).then(function (j) { try { sessionStorage.removeItem("wcnl:sec:admin"); } catch (x) {} draw(j.data); say(j.message + " Applying now…", "ok"); setTimeout(function () { location.reload(); }, 1200); }).catch(function (er) { b.disabled = false; say(er.message, "err"); });
         } })]);
       body.appendChild(bar);
       function dirty() { bar.classList.add("show"); }

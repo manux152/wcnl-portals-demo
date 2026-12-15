@@ -25,7 +25,7 @@
   W.tjReq = req;
   // footer link "Clubs: join the league" only while the public form is open (checked at most every 10 minutes)
   (function () {
-    var st = document.createElement("style"); st.textContent = "html:not(.wcnl-tj-open) .wcnl-tj-foot{display:none!important}"; (document.head || document.documentElement).appendChild(st);
+    var st = document.createElement("style"); st.textContent = "html:not(.wcnl-tj-open) .wcnl-tj-foot,html:not(.wcnl-tj-open) header a[href$=\"/join-the-league\"],html:not(.wcnl-tj-open) nav a[href$=\"/join-the-league\"],html:not(.wcnl-tj-open) .wnm-panel a[href$=\"/join-the-league\"]{display:none!important}"; (document.head || document.documentElement).appendChild(st);
     function set(o) { document.documentElement.classList.toggle("wcnl-tj-open", !!o); }
     try { var c = JSON.parse(sessionStorage.getItem("wcnl:tj") || "null"); if (c && Date.now() - c.t < 600000) { set(c.o); return; } } catch (e) {}
     if (document.getElementById("wsl-root")) return;

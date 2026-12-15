@@ -874,6 +874,20 @@
     try { localStorage.setItem(CUR_KEY, JSON.stringify(n)); } catch (e) {}
     return { success: true, data: n, message: "Saved" };
   }
+  function userPhotos(act, init) {
+    var key = "wcnl:demoUserPhotos", m = {}; try { m = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) {}
+    var me = demoUser(), meId = me.id || 1, b = bodyOf(init);
+    if (!init || init.method !== "POST") {
+      var list = admUsers().map(function (u) { return { id: u.id, name: u.full_name, email: u.email, photo: m[u.id] || "" }; });
+      if (!list.some(function (u) { return u.id === meId; })) list.push({ id: meId, name: me.full_name || "Demo Admin", email: me.email || "", photo: m[meId] || "" });
+      return { success: true, data: list, me: meId, can_edit_others: (me.role || "admin") === "admin" };
+    }
+    var uid = +b.user_id || meId;
+    if (act === "save") { if (!/^data:image\//.test(b.image || "")) return { success: false, message: "Only JPG, PNG, WebP or GIF images can be uploaded", _status: 422 };
+      m[uid] = b.image; try { localStorage.setItem(key, JSON.stringify(m)); } catch (e) { return { success: false, message: "Demo storage is full. Try a smaller picture.", _status: 422 }; } return { success: true, data: { user_id: uid, photo: b.image } }; }
+    if (act === "remove") { delete m[uid]; try { localStorage.setItem(key, JSON.stringify(m)); } catch (e) {} return { success: true, data: { user_id: uid, photo: "" } }; }
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
   function rgSave() { try { localStorage.setItem(RG_KEY, JSON.stringify(RG)); } catch (e) {} }
   function rgAge(dob) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob || ""); if (!m) return null; var t = new Date(), a = t.getFullYear() - +m[1]; if (t.getMonth() + 1 < +m[2] || (t.getMonth() + 1 === +m[2] && t.getDate() < +m[3])) a--; return a; }
   function rgTs(local) { if (!local) return null; var d = new Date(local.replace("T", " ").replace(/-/g, "/")); return isNaN(d) ? null : Math.floor(d.getTime() / 1000); }
@@ -1114,7 +1128,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|currency)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|currency|user_photos)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1307,6 +1321,7 @@
       case "payments.php": return paymentsApi(q.get("action") || "list", init, q);
       case "player_register.php": return regPublic(q.get("action") || (init && init.method === "POST" ? "submit" : "status"), init, q);
       case "currency.php": return currencyApi(q.get("action") || "", init);
+      case "user_photos.php": return userPhotos(q.get("action") || "list", init);
       case "player_registrations.php": return regAdmin(q.get("action") || "list", init, q);
       case "transfers_admin.php": return transfersAdmin(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);

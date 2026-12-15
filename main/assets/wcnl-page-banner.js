@@ -8,6 +8,7 @@
  */
 (function () {
   if (window.__wcnlPageBanner) return; window.__wcnlPageBanner = 1;
+  var styled = false;
   function base() { return (window.__WCNL_BASENAME || "").replace(/\/+$/, ""); }
   function path() { var p = location.pathname; var b = base(); if (b && p.indexOf(b) === 0) p = p.slice(b.length); return ("/" + p.split("/").filter(Boolean)[0]).toLowerCase(); }
   var I = {
@@ -52,11 +53,11 @@
       css();
     }
   }
-  var t = null;
-  new MutationObserver(function () { clearTimeout(t); t = setTimeout(apply, 30); }).observe(document.documentElement, { childList: true, subtree: true });
+  // runs in the same frame as the page render (no timer), so the plain title is never painted first
+  new MutationObserver(apply).observe(document.documentElement, { childList: true, subtree: true });
+  css();
   if (document.readyState !== "loading") apply(); else document.addEventListener("DOMContentLoaded", apply);
 
-  var styled = false;
   function css() {
     if (styled) return; styled = true;
     var s = document.createElement("style"); s.setAttribute("data-wcnl", "page-banner");

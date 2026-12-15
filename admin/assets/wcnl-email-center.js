@@ -139,7 +139,7 @@
     ["Payments", ["payment_link", "payment_received", "payment_reminder", "payment_overdue"]],
     ["Discipline", ["suspension_notice", "suspension_served", "fine_issued"]],
     ["Transfers and loans", ["transfer_confirmed", "transfer_window_open", "transfer_window_closed", "loan_ending"]],
-    ["League office alerts", ["missing_results", "admin_payment", "admin_new_application"]]
+    ["League office alerts", ["missing_results", "admin_payment", "admin_new_application", "admin_fixtures_ready"]]
   ];
   function tGroup(slug) { for (var i = 0; i < TGROUPS.length; i++) if (TGROUPS[i][1].indexOf(slug) >= 0) return TGROUPS[i][0]; return "Other automatic emails"; }
   /** [[group label, [templates]]...]: your templates first, then automatic ones by site area. */
@@ -319,6 +319,7 @@
     ["payment_overdue", "Payment overdue", "Sent once a week (up to 3 times) when a charge is past its due date and not fully paid."],
     ["admin_payment", "Payment received alert", "Tells admins each time an online payment (M-Pesa, MTN, Airtel or card) comes in."],
     ["admin_new_application", "New application alert", "Tells admins when a player registers or a team applies, with a link to review it."],
+    ["admin_fixtures_ready", "Fixtures waiting for approval", "Tells admins when the Fixture Generator has made fixtures (now or on their release date) that need approving before they go on the website."],
     ["registration_closing", "Player registration closing soon", "Reminds every team's managers and coaches before the player registration deadline (set in Player Registration)."],
     ["transfer_confirmed", "Transfer confirmed", "Emails both clubs' staff when the league office confirms a transfer or loan in Transfers Desk."],
     ["transfer_window_open", "Transfer window open", "Tells every team's staff when the transfer window opens."],

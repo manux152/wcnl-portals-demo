@@ -927,6 +927,63 @@
     }
     return { success: true, data: { settings: s, providers: AI_PROV, features: AI_FEAT, usage: aiUsage() } };
   }
+  // ---- Admin calendar (Update 60): matches + planned events (kept in this browser) + automatic dates
+  var CAL_KEY = "wcnl:demoCal";
+  function calEvents() {
+    try { var x = JSON.parse(localStorage.getItem(CAL_KEY) || "null"); if (x) return x; } catch (e) {}
+    var me = "Demo Admin";
+    return [
+      { id: 1, title: "Executive committee meeting", category: "meeting", start_date: iso(1), end_date: null, all_day: false, start_time: "17:30", end_time: "19:00", location: "League office", notes: "Agenda: fixtures backlog, referee payments, end-of-year awards.", team_id: null, repeat: "none", repeat_until: null, created_by: 1, created_by_name: me },
+      { id: 2, title: "Referees fitness test", category: "officials", start_date: iso(4), end_date: null, all_day: false, start_time: "07:00", end_time: "09:00", location: "Moi Stadium", notes: "", team_id: null, repeat: "none", repeat_until: null, created_by: 1, created_by_name: me },
+      { id: 3, title: "Youth coaching clinic", category: "training", start_date: iso(-12), end_date: null, all_day: false, start_time: "16:00", end_time: "18:00", location: "Kakuma Field 2", notes: "Open to all U-17 players.", team_id: null, repeat: "weekly", repeat_until: iso(60), created_by: 1, created_by_name: me },
+      { id: 4, title: "Squad lists due", category: "deadline", start_date: iso(9), end_date: null, all_day: true, start_time: null, end_time: null, location: "", notes: "Every team must confirm its squad list.", team_id: null, repeat: "none", repeat_until: null, created_by: 1, created_by_name: me },
+      { id: 5, title: "End-of-season awards night", category: "event", start_date: iso(20), end_date: null, all_day: false, start_time: "18:00", end_time: "22:00", location: "Community hall", notes: "", team_id: null, repeat: "none", repeat_until: null, created_by: 1, created_by_name: me },
+      { id: 6, title: "Pitch re-marking", category: "venue", start_date: iso(2), end_date: iso(3), all_day: true, start_time: null, end_time: null, location: "Moi Stadium", notes: "No matches on the main pitch.", team_id: null, repeat: "none", repeat_until: null, created_by: 1, created_by_name: me }];
+  }
+  function calSaveAll(list) { try { localStorage.setItem(CAL_KEY, JSON.stringify(list)); } catch (e) {} }
+  function calAddDays(s, n) { var d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function calRange(from, to) {
+    var days = {}; function add(d, it) { if (d >= from && d <= to) (days[d] = days[d] || []).push(it); }
+    fixtures.concat(ADM.fixtures).forEach(function (f) { if (f.status === "cancelled") return;
+      add(f.date, { kind: "match", id: f.id, date: f.date, time: f.time, status: f.status, home: f.home_team_name, away: f.away_team_name, home_score: f.homeScore, away_score: f.awayScore, venue: f.venue, competition: f.division_name || f.division }); });
+    var tn = {}; teams.forEach(function (t) { tn[t.id] = t.name; });
+    calEvents().forEach(function (e) {
+      var len = e.end_date && e.end_date > e.start_date ? Math.round((new Date(e.end_date + "T12:00:00") - new Date(e.start_date + "T12:00:00")) / 864e5) : 0, starts = [];
+      if (e.repeat === "none" || !e.repeat) starts.push(e.start_date);
+      else { var d = e.start_date, until = e.repeat_until && e.repeat_until < to ? e.repeat_until : to, i = 0, dom = +e.start_date.slice(8);
+        while (d <= until && i++ < 400) { starts.push(d);
+          if (e.repeat === "weekly") d = calAddDays(d, 7); else if (e.repeat === "daily") d = calAddDays(d, 1);
+          else { var y = +d.slice(0, 4), m = +d.slice(5, 7) + 1; if (m > 12) { m = 1; y++; } var last = new Date(y, m, 0).getDate(); d = y + "-" + String(m).padStart(2, "0") + "-" + String(Math.min(dom, last)).padStart(2, "0"); } } }
+      starts.forEach(function (s0) { for (var k = 0; k <= len; k++) { var dd = calAddDays(s0, k), o = {}; for (var q in e) o[q] = e[q]; o.kind = "event"; o.date = dd; o.team_name = e.team_id ? tn[e.team_id] || null : null; o.day_of = len ? [k + 1, len + 1] : null; add(dd, o); } });
+    });
+    try { var rs = rgStore().settings; if (rs.deadline) add(rs.deadline.slice(0, 10), { kind: "auto", category: "deadline", title: "Player registration deadline", date: rs.deadline.slice(0, 10), time: rs.deadline.slice(11, 16) || null, link: "/player-registrations" });
+      if (rs.opens_at) add(rs.opens_at.slice(0, 10), { kind: "auto", category: "deadline", title: "Player registration opens", date: rs.opens_at.slice(0, 10), time: rs.opens_at.slice(11, 16) || null, link: "/player-registrations" }); } catch (e) {}
+    Object.keys(days).forEach(function (k) { days[k].sort(function (a, b) {
+      var ta = a.kind === "match" ? (a.time || "99") : (a.all_day !== false && !a.start_time ? "00" : (a.start_time || a.time || "99")), tb = b.kind === "match" ? (b.time || "99") : (b.all_day !== false && !b.start_time ? "00" : (b.start_time || b.time || "99"));
+      return ta < tb ? -1 : ta > tb ? 1 : 0; }); });
+    return days;
+  }
+  var CAL_CATS = { meeting: "Meeting", training: "Training", deadline: "Deadline", event: "League event", officials: "Referees & officials", venue: "Pitch & venue", media: "Media & sponsors", other: "Other" };
+  function calendarApi(q, init) {
+    var act = q.get("action") || "month", me = demoUser();
+    if (act === "month") { var m = q.get("month") || iso(0).slice(0, 7), last = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+      return { success: true, month: m, days: calRange(m + "-01", m + "-" + String(last).padStart(2, "0")), categories: CAL_CATS, can_plan: true, me: me.id || 1, is_admin: true }; }
+    if (act === "upcoming") return { success: true, days: calRange(iso(0), iso(+(q.get("days") || 14))) };
+    var b = bodyOf(init), list = calEvents();
+    if (act === "delete") { calSaveAll(list.filter(function (e) { return e.id !== +b.id; })); return { success: true, message: "Event deleted" }; }
+    if (act === "save") {
+      if (!String(b.title || "").trim()) return { success: false, message: "Give the event a title.", _status: 422 };
+      if (!b.date) return { success: false, message: "Choose a date.", _status: 422 };
+      if (b.end_date && b.end_date < b.date) return { success: false, message: "The end date is before the start date.", _status: 422 };
+      if (!b.all_day && !b.start_time) return { success: false, message: "Add a start time, or tick “All day”.", _status: 422 };
+      var rep = b.repeat || "none", e = { id: +b.id || (list.reduce(function (m2, x) { return Math.max(m2, x.id); }, 0) + 1), title: String(b.title).trim().slice(0, 160), category: CAL_CATS[b.category] ? b.category : "other",
+        start_date: b.date, end_date: b.end_date && b.end_date !== b.date ? b.end_date : null, all_day: !!b.all_day, start_time: b.all_day ? null : b.start_time, end_time: b.all_day ? null : (b.end_time || null),
+        location: b.location || "", notes: b.notes || "", team_id: b.team_id || null, repeat: rep, repeat_until: rep === "none" ? null : (b.repeat_until || calAddDays(b.date, 182)), created_by: me.id || 1, created_by_name: me.full_name || "Demo Admin" };
+      var ix = list.findIndex(function (x) { return x.id === e.id; }); if (ix >= 0) list[ix] = e; else list.push(e); calSaveAll(list);
+      return { success: true, id: e.id, message: "Saved to the calendar" };
+    }
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
   function userPhotos(act, init) {
     var key = "wcnl:demoUserPhotos", m = {}; try { m = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) {}
     var me = demoUser(), meId = me.id || 1, b = bodyOf(init);
@@ -1181,7 +1238,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|currency|user_photos|ai_settings|assistant_ai)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|currency|user_photos|ai_settings|assistant_ai|calendar)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1375,6 +1432,7 @@
       case "player_register.php": return regPublic(q.get("action") || (init && init.method === "POST" ? "submit" : "status"), init, q);
       case "currency.php": return currencyApi(q.get("action") || "", init);
       case "user_photos.php": return userPhotos(q.get("action") || "list", init);
+      case "calendar.php": return calendarApi(q, init);
       case "ai_settings.php": return aiSettingsApi(q.get("action") || "get", init);
       case "assistant_ai.php": return { success: false, off: true, on: false, message: "AI answers are switched off in the demo" };
       case "player_registrations.php": return regAdmin(q.get("action") || "list", init, q);

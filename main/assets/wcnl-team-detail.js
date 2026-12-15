@@ -172,9 +172,62 @@
     });
   }
 
+  // ---------- Club staff ----------
+  // Host div.wtd-staff gets the team on el.__team and the page's own staff list (manager, coaches, officials) on el.__staff.
+  // Profiles (photo, role, since, qualifications, bio) come from /api/team_portal.php (edited in admin Team Portals).
+  function initials(n) { return String(n || "?").split(/\s+/).filter(Boolean).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase(); }
+  function staffPic(r, size) {
+    var b = el("span", { class: "wts-pic", style: { width: size + "px", height: size + "px", "font-size": Math.round(size * 0.36) + "px" } });
+    if (r.photo) b.appendChild(el("img", { src: W.mediaUrl ? W.mediaUrl(r.photo) : r.photo, alt: "", loading: "lazy" })); else b.textContent = initials(r.name);
+    return b;
+  }
+  var SIC = { mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/></svg>',
+    users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c1.9.7 3.1 2.5 3.5 5.2"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' };
+  function staffModal(r, teamName) {
+    var prev = document.activeElement;
+    var close = function () { ov.remove(); document.removeEventListener("keydown", key); if (prev && prev.focus) prev.focus(); };
+    var key = function (e) { if (e.key === "Escape") close(); };
+    var facts = [["With the club since", r.since], ["Qualifications", r.qualifications]].filter(function (x) { return x[1]; });
+    var box = el("div", { class: "wts-dlg", role: "dialog", "aria-modal": "true", "aria-label": r.name + " profile" }, [
+      el("button", { type: "button", class: "wts-x", "aria-label": "Close", html: SIC.x, onclick: function () { close(); } }),
+      el("div", { class: "wts-top" }, [staffPic(r, 112), el("div", { class: "wts-tt" }, [el("small", { text: teamName || "" }), el("h3", { text: r.name }), el("span", { class: "wts-role", text: r.role || "Staff" })])]),
+      facts.length ? el("dl", { class: "wts-facts" }, facts.map(function (x) { return el("div", {}, [el("dt", { text: x[0] }), el("dd", { text: x[1] })]); })) : null,
+      r.bio ? el("p", { class: "wts-bio", text: r.bio }) : null,
+      (r.email || r.phone) ? el("div", { class: "wts-ct" }, [
+        r.email ? el("a", { href: "mailto:" + r.email, html: SIC.mail + "<span></span>" }) : null,
+        r.phone ? el("a", { href: "tel:" + String(r.phone).replace(/[^0-9+]/g, ""), html: SIC.phone + "<span></span>" }) : null]) : null]);
+    [].forEach.call(box.querySelectorAll(".wts-ct a"), function (a) { a.querySelector("span").textContent = /^mailto/.test(a.href) ? r.email : r.phone; });
+    var ov = el("div", { class: "wts-ov", onclick: function (e) { if (e.target === ov) close(); } }, [box]);
+    document.body.appendChild(ov); document.addEventListener("keydown", key); box.querySelector(".wts-x").focus();
+  }
+  function mountStaff(host) {
+    var t = host.__team || {}, base = host.__staff || []; host.setAttribute("data-m", "1"); css();
+    function draw(profiles) {
+      var seen = {}, list = [];
+      (profiles || []).forEach(function (r) { seen[(r.name || "").trim().toLowerCase()] = 1; list.push(r); });
+      base.forEach(function (r) { var k = (r.name || "").trim().toLowerCase(); if (k && !seen[k]) { seen[k] = 1; list.push({ name: r.name, role: r.title || "Staff", email: r.email || "", phone: r.phone || "" }); } });
+      host.textContent = ""; if (!list.length) { host.hidden = true; return; } host.hidden = false;
+      var ul = el("div", { class: "wts-list" });
+      list.forEach(function (r) {
+        var rich = !!(r.bio || r.since || r.qualifications || r.photo || r.email || r.phone);
+        var b = el("button", { type: "button", class: "wts-row", title: "See " + r.name + "'s profile" }, [staffPic(r, 52),
+          el("span", { class: "wts-info" }, [el("b", { text: r.name }), el("span", { class: "wts-r", text: r.role || "Staff" }), r.since ? el("small", { text: "Since " + r.since }) : null]),
+          el("span", { class: "wts-go", "aria-hidden": "true", html: IC.chev })]);
+        if (rich) b.addEventListener("click", function () { staffModal(r, t.name); }); else { b.disabled = true; b.classList.add("plain"); }
+        ul.appendChild(b);
+      });
+      host.appendChild(el("div", { class: "wtd-card wts-card" }, [el("div", { class: "wtd-head" }, [el("h2", {}, [el("span", { class: "ic", html: SIC.users }), "Club Staff", el("b", { class: "wtd-n", text: String(list.length) })])]), ul]));
+    }
+    draw(null);
+    if (t.id || t.slug) api("/team_portal.php?" + (t.id ? "team_id=" + encodeURIComponent(t.id) : "slug=" + encodeURIComponent(t.slug))).then(function (j) { if (j && j.data && Array.isArray(j.data.staff) && j.data.staff.length) draw(j.data.staff); });
+  }
+
   function scan() {
     document.querySelectorAll(".wtd-squad:not([data-m])").forEach(function (h) { if (h.__team) mountSquad(h); });
     document.querySelectorAll(".wtd-fxhost:not([data-m])").forEach(function (h) { if (h.__team) mountFx(h); });
+    document.querySelectorAll(".wtd-staff:not([data-m])").forEach(function (h) { if (h.__team) mountStaff(h); });
   }
   W.mountTeamDetail = scan;
   new MutationObserver(function () { scan(); }).observe(document.documentElement, { childList: true, subtree: true });
@@ -233,6 +286,22 @@
       "  .wtd-tm{grid-template-columns:minmax(0,1fr) auto;row-gap:4px;column-gap:8px}.wtd-tm .s.h{grid-row:1;grid-column:1;flex-direction:row-reverse;justify-content:flex-end;text-align:left}.wtd-tm .s.a{grid-row:2;grid-column:1}.wtd-tm .wtd-sc{grid-row:1/span 2;grid-column:2}.wtd-sub{text-align:left}.wtd-fb{justify-content:flex-start;margin-left:40px}",
 "  .wtd-tm{gap:6px}.wtd-tm .s{font-size:13px;gap:5px}.wtd-tm .s>a:not(.nm),.wtd-tm .s .wcnl-ta{width:20px!important;height:20px!important;font-size:8px!important}.wtd-sc{font-size:12px;padding:3px 8px}.wtd-res{width:20px;height:20px}.wtd-sub{font-size:11px}",
       "}",
+      ".wts-card .wtd-head h2{font-size:20px}.wts-list{display:grid;gap:8px}",
+      ".wts-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:transparent;color:inherit;font:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}",
+      ".wts-row:hover:not(.plain){border-color:#c9a227;box-shadow:0 6px 16px rgba(10,31,68,.1)}.wts-row.plain{cursor:default}.wts-row.plain .wts-go{display:none}",
+      ".wts-pic{flex:none;border-radius:50%;overflow:hidden;background:#0a1f44;color:#c9a227;font-weight:800;display:grid;place-items:center;box-shadow:0 0 0 2px #c9a227}.wts-pic img{width:100%;height:100%;object-fit:cover}",
+      ".wts-info{display:grid;min-width:0;flex:1}.wts-info b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wts-r{font-size:13px;font-weight:700;color:#9a7b12}.wts-info small{font-size:12px;color:#64748b}",
+      ".wts-go svg{width:18px;height:18px;transform:rotate(-90deg);color:#94a3b8;display:block}",
+      ".wts-ov{position:fixed;inset:0;z-index:1000;background:rgba(2,6,23,.6);display:grid;place-items:center;padding:16px}",
+      ".wts-dlg{position:relative;width:min(520px,100%);max-height:90vh;overflow:auto;background:#fff;color:#0f172a;border-radius:18px;border-top:5px solid #c9a227;padding:22px;display:grid;gap:14px;box-shadow:0 30px 60px rgba(0,0,0,.35)}",
+      ".wts-x{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(100,116,139,.12);color:inherit;cursor:pointer;display:grid;place-items:center}.wts-x svg{width:18px;height:18px}",
+      ".wts-top{display:flex;gap:16px;align-items:center}.wts-tt{display:grid;gap:2px;min-width:0}.wts-tt small{font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.08em}.wts-tt h3{margin:0;font-size:22px;font-weight:800}",
+      ".wts-role{justify-self:start;background:#0a1f44;color:#e9c84a;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:700}",
+      ".wts-facts{display:grid;gap:8px;margin:0;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.wts-facts div{border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px}.wts-facts dt{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.06em}.wts-facts dd{margin:2px 0 0;font-weight:600;font-size:14px}",
+      ".wts-bio{margin:0;line-height:1.6;font-size:15px;white-space:pre-line}",
+      ".wts-ct{display:flex;flex-wrap:wrap;gap:8px}.wts-ct a{display:inline-flex;align-items:center;gap:6px;border:1px solid #e2e8f0;border-radius:999px;padding:6px 12px;color:inherit;font-size:13px;word-break:break-all}.wts-ct svg{width:15px;height:15px;color:#9a7b12;flex:none}",
+      "@media (max-width:640px){.wts-row{padding:8px 10px;gap:10px}.wts-info b{font-size:14px}.wts-dlg{padding:18px}.wts-top{flex-direction:column;text-align:center}.wts-tt{justify-items:center}.wts-role{justify-self:center}}",
+      "html.dark .wts-row,html.dark .wts-facts div,html.dark .wts-ct a{border-color:#1e293b}html.dark .wts-dlg{background:#0f172a;color:#e2e8f0}html.dark .wts-r,html.dark .wts-ct svg{color:#e6c65a}html.dark .wts-role{background:#c9a227;color:#0a1f44}",
       "html.dark .wtd-card{background:#0f172a;border-color:#1e293b}html.dark .wtd-p,html.dark .wtd-fx,html.dark .wtd-chip,html.dark .wtd-tab,html.dark .wtd-sel{border-color:#1e293b}",
       "html.dark .wtd-chip.on,html.dark .wtd-tab.on{background:#c9a227;border-color:#c9a227;color:#0a1f44}html.dark .wtd-chip.on b,html.dark .wtd-tab.on b{background:#0a1f44;color:#fff}",
       "html.dark .wtd-n{background:#c9a227;color:#0a1f44}html.dark .wtd-gh,html.dark .wtd-mc{color:#e6c65a}html.dark .wtd-date{background:rgba(255,255,255,.06)}html.dark .wtd-sc{background:#c9a227;color:#0a1f44}html.dark .wtd-sc.up{background:#1e293b;color:#e2e8f0}",

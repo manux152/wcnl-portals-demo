@@ -118,8 +118,9 @@
         var footer = { enabled: fEn.checked, image: ft.image, title: fTitle.value.trim(), motto: fMotto.value.trim(), vision: fVision.value.trim(), layout: fLayout.value };
         var payload = { team_id: t.id, footer: footer }; if (t.can_grant || t.allow_theme) payload.theme = th;
         if (mvpState) payload.mvp = mvpState;
+        payload.staff = staffRows.map(function (r) { return r.get(); }).filter(function (r) { return r.name; });
         call("save_team", payload).then(function (d) {
-          t.theme = d.theme; t.footer = d.footer; t.mvp = d.mvp; st.textContent = "Saved." + (t.allow_theme || !t.can_grant ? "" : " Colours are stored but only shown once the team is allowed custom colours."); st.className = "wa-status wa-ok";
+          t.theme = d.theme; t.footer = d.footer; t.mvp = d.mvp; t.staff = d.staff; st.textContent = "Saved." + (t.allow_theme || !t.can_grant ? "" : " Colours are stored but only shown once the team is allowed custom colours."); st.className = "wa-status wa-ok";
         }).catch(function (e) { st.textContent = e.message; st.className = "wa-status wa-err"; }).then(function () { save.disabled = false; });
       } });
       paint();
@@ -139,6 +140,46 @@
               el("button", { type: "button", class: "wa-btn wa-danger", text: "Remove", onclick: function () { ft.image = ""; drawImg(); } })]), msg, file])]),
           field("Heading", fTitle), field("Motto", fMotto), field("Vision / mission", fVision), field("Layout", fLayout)])
       ]));
+      // Club staff profiles (shown on the website team page and the team portal)
+      var ROLES = ["Manager", "Head Coach", "Assistant Coach", "Goalkeeping Coach", "Fitness Coach", "Physio", "Team Doctor", "Kit Manager", "Team Captain", "Chairperson", "Secretary", "Treasurer", "Welfare Officer", "Media Officer"];
+      var staffRows = [], staffList = el("div", { class: "wp-staff" });
+      function staffRow(d) {
+        d = Object.assign({ id: "", name: "", role: "Head Coach", photo: "", since: "", qualifications: "", bio: "", email: "", phone: "", show_contact: false }, d || {});
+        var ph = el("button", { type: "button", class: "wp-sph", title: "Add or change photo", "aria-label": "Photo for " + (d.name || "staff member") });
+        function drawPh() { ph.innerHTML = ""; if (d.photo) ph.appendChild(el("img", { src: media(d.photo), alt: "" })); else ph.appendChild(el("span", { text: (d.name || "?").split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase() || "+" })); }
+        var pmsg = el("small", { class: "wa-muted" }), pf = el("input", { type: "file", accept: "image/*", "data-wcnl-noedit": "", style: "display:none" });
+        pf.addEventListener("change", function () { var f = pf.files && pf.files[0]; pf.value = ""; if (!f) return; window.__wcnlAdminUpload(f, pmsg).then(function (u) { if (u) { d.photo = u; drawPh(); } }); });
+        ph.addEventListener("click", function () { pf.click(); });
+        var nm = el("input", { type: "text", maxlength: "80", placeholder: "Full name", value: d.name, "data-wcnl-nosuggest": "1", oninput: function () { if (!d.photo) { d.name = nm.value; drawPh(); } } });
+        var rl = el("input", { type: "text", maxlength: "60", value: d.role, list: "wp-roles", placeholder: "Role" });
+        var since = el("input", { type: "text", maxlength: "40", value: d.since, placeholder: "e.g. 2021" });
+        var quals = el("input", { type: "text", maxlength: "300", value: d.qualifications, placeholder: "e.g. CAF C licence, First aid" });
+        var bio = el("textarea", { rows: "3", maxlength: "1500", placeholder: "Short profile: background, coaching style, achievements" }); bio.value = d.bio;
+        var em = el("input", { type: "email", maxlength: "120", value: d.email, placeholder: "Email" }), tel = el("input", { type: "tel", maxlength: "40", value: d.phone, placeholder: "Phone" });
+        var sc = el("input", { type: "checkbox", checked: !!d.show_contact });
+        var row = el("div", { class: "wp-srow" });
+        var api = { el: row, get: function () { return { id: d.id, name: nm.value.trim(), role: rl.value.trim(), photo: d.photo, since: since.value.trim(), qualifications: quals.value.trim(), bio: bio.value.trim(), email: em.value.trim(), phone: tel.value.trim(), show_contact: sc.checked }; } };
+        function mv(k) { var i = staffRows.indexOf(api), j = i + k; if (j < 0 || j >= staffRows.length) return; staffRows.splice(i, 1); staffRows.splice(j, 0, api); drawStaff(); }
+        drawPh();
+        var phBtn = el("button", { type: "button", class: "wa-btn wa-ghost wp-smini", onclick: function () { if (d.photo) { d.photo = ""; drawPh(); } else pf.click(); } });
+        var drawPh0 = drawPh; drawPh = function () { drawPh0(); phBtn.textContent = d.photo ? "Remove photo" : "Add photo"; }; drawPh();
+        row.appendChild(el("div", { class: "wp-sleft" }, [ph, phBtn, pmsg, pf]));
+        row.appendChild(el("div", { class: "wp-sform" }, [field("Name", nm), field("Role", rl), field("With the club since", since), field("Qualifications", quals),
+          el("div", { class: "wp-sfull" }, [field("Profile", bio)]), field("Email", em), field("Phone", tel),
+          el("label", { class: "wa-switch wp-sfull" }, [sc, el("span", { text: "Show email and phone on the website (off keeps them private)" })])]));
+        row.appendChild(el("div", { class: "wp-sact" }, [
+          el("button", { type: "button", class: "wa-btn wa-ghost wp-smini", text: "Up", title: "Move up", onclick: function () { mv(-1); } }),
+          el("button", { type: "button", class: "wa-btn wa-ghost wp-smini", text: "Down", title: "Move down", onclick: function () { mv(1); } }),
+          el("button", { type: "button", class: "wa-btn wa-danger wp-smini", text: "Remove", onclick: function () { staffRows.splice(staffRows.indexOf(api), 1); drawStaff(); } })]));
+        return api;
+      }
+      function drawStaff() { staffList.innerHTML = ""; if (!staffRows.length) staffList.appendChild(el("p", { class: "wa-muted", text: "No staff profiles yet. Add the manager, coaches and other staff." })); staffRows.forEach(function (r) { staffList.appendChild(r.el); }); }
+      (Array.isArray(t.staff) && t.staff.length ? t.staff : (t.manager ? [{ name: t.manager, role: "Manager" }] : [])).forEach(function (x) { staffRows.push(staffRow(x)); });
+      drawStaff();
+      if (!document.getElementById("wp-roles")) document.body.appendChild(el("datalist", { id: "wp-roles" }, ROLES.map(function (r) { return el("option", { value: r }); })));
+      body.appendChild(el("div", { class: "wp-col wp-mvpcol" }, [el("h3", { text: "Club staff" }),
+        el("p", { class: "wa-muted", text: "Profiles show under Club Staff on the team page of the website. Visitors tap a person to read their profile. Press Save to keep changes." }),
+        staffList, el("div", {}, [el("button", { type: "button", class: "wa-btn", text: "＋ Add staff member", onclick: function () { if (staffRows.length >= 30) return; var r = staffRow({}); staffRows.push(r); drawStaff(); r.el.querySelector("input[type=text]").focus(); } })])]));
       // MVP picks (shown on the team portal next to top scorers and top assists)
       var mvpState = null, mvpBox = el("div", { class: "wp-mvp" }, [el("p", { class: "wa-muted", text: "Loading squad…" })]);
       body.appendChild(el("div", { class: "wp-col wp-mvpcol" }, [el("h3", { text: "MVP" }),
@@ -183,7 +224,12 @@
     ".wp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}.wp-col{display:grid;gap:12px;align-content:start}",
     ".wp-colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.wp-color{display:flex;align-items:center;gap:8px;font-size:13px}.wp-color input{width:36px;height:30px;border:0;padding:0;background:none;cursor:pointer}",
     ".wp-prev{border:1px solid hsl(var(--border,214 32% 91%));border-radius:10px;overflow:hidden;font-size:13px}.wp-pnav{display:flex;justify-content:space-between;padding:10px 12px}",
-    ".wp-lock{padding:10px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:14px;margin:0}.wp-pmain{padding:14px 12px;display:flex;gap:8px;background:#fff}.wp-pbtn{padding:5px 12px;border-radius:6px;font-weight:600}.wp-pfoot{padding:10px 12px}"
+    ".wp-lock{padding:10px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:14px;margin:0}.wp-pmain{padding:14px 12px;display:flex;gap:8px;background:#fff}.wp-pbtn{padding:5px 12px;border-radius:6px;font-weight:600}.wp-pfoot{padding:10px 12px}",
+    ".wp-staff{display:grid;gap:12px}.wp-srow{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:14px;padding:12px;border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px}",
+    ".wp-sleft{display:grid;gap:6px;justify-items:center;align-content:start}.wp-sph{width:96px;height:96px;border-radius:50%;border:3px solid #c9a227;background:#0a1f44;color:#e9c84a;font-weight:800;font-size:28px;overflow:hidden;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}.wp-sph img{width:100%;height:100%;object-fit:cover}",
+    ".wp-sform input,.wp-sform textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid hsl(var(--input,214 32% 91%));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:14px}.wp-sform input[type=checkbox]{width:auto}",
+    ".wp-sform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;min-width:0}.wp-sfull{grid-column:1/-1}.wp-sact{display:grid;gap:6px;align-content:start}.wp-smini{padding:4px 10px;font-size:12px}",
+    "@media(max-width:700px){.wp-srow{grid-template-columns:minmax(0,1fr)}.wp-sform{grid-template-columns:minmax(0,1fr)}.wp-sact{display:flex;flex-wrap:wrap}}"
   ].join("");
   var Comp = null;
   window.__wcnlAdminPortalsPage = function (React, J) {

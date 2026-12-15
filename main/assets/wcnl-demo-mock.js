@@ -663,8 +663,17 @@
     }
     return st;
   }
-  function ptGet(tid) { var t = ptState().teams[tid] || {}; return { team_id: tid, allow_theme: !!t.allow_theme, theme: t.theme || {}, footer: t.footer || { enabled: false, image: "", title: "", motto: "", vision: "", layout: "left" }, mvp: t.mvp || {} }; }
-  function ptSave(tid, f) { var st = ptState(), t = st.teams[tid] || (st.teams[tid] = {}); ["allow_theme", "theme", "footer", "mvp"].forEach(function (k) { if (k in f) t[k] = f[k]; });
+  function ptGet(tid) { var t = ptState().teams[tid] || {}; return { team_id: tid, allow_theme: !!t.allow_theme, theme: t.theme || {}, footer: t.footer || { enabled: false, image: "", title: "", motto: "", vision: "", layout: "left" }, mvp: t.mvp || {}, staff: t.staff || demoStaff(tid) }; }
+  function demoStaff(tid) {
+    var t = teams.filter(function (x) { return x.id === tid; })[0]; if (!t) return [];
+    var F = ["Peter", "Grace", "Samuel", "Mercy", "Joseph", "Faith", "David", "Ruth"], L = ["Otieno", "Wanjiru", "Mutua", "Akinyi", "Kiprop", "Njeri", "Ouma", "Chebet"], n = function (k) { return F[(tid + k) % F.length] + " " + L[(tid * 3 + k) % L.length]; };
+    return [
+      { id: "m" + tid, name: t.manager || n(0), role: "Manager", photo: "", since: String(2016 + tid % 8), qualifications: "CAF C coaching licence", bio: "Leads the first team and the club's football plan. Known for a high-pressing style and giving young players a chance.", email: "", phone: "" },
+      { id: "a" + tid, name: n(1), role: "Assistant Coach", photo: "", since: String(2019 + tid % 6), qualifications: "FKF Level 1", bio: "Runs training sessions and set pieces, and looks after the reserve players.", email: "", phone: "" },
+      { id: "g" + tid, name: n(2), role: "Goalkeeping Coach", photo: "", since: String(2020 + tid % 5), qualifications: "", bio: "Former goalkeeper who trains the club's three keepers every week.", email: "", phone: "" },
+      { id: "p" + tid, name: n(3), role: "Physio", photo: "", since: String(2021 + tid % 4), qualifications: "Diploma in Physiotherapy, First aid", bio: "Keeps the squad fit and manages injury recovery.", email: "", phone: "" }];
+  }
+  function ptSave(tid, f) { var st = ptState(), t = st.teams[tid] || (st.teams[tid] = {}); ["allow_theme", "theme", "footer", "mvp", "staff"].forEach(function (k) { if (k in f) t[k] = f[k]; });
     if (t.mvp) Object.keys(t.mvp).forEach(function (k) { var pk = t.mvp[k]; if (!pk || !players.some(function (p) { return p.id === +pk.player_id && p.team_id === tid; })) delete t.mvp[k]; });
     try { localStorage.setItem(PT_KEY, JSON.stringify(st)); } catch (e) { return null; } return ptGet(tid); }
 
@@ -1062,7 +1071,7 @@
   function teamPortalPublic(q) {
     var t = teams.filter(function (x) { return x.slug === q.get("slug") || x.id === +(q.get("team_id") || 0); })[0];
     if (!t) return { success: false, message: "Team not found", _status: 404 };
-    var p = ptGet(t.id); return { success: true, data: { team_id: t.id, name: t.name, theme: p.allow_theme ? p.theme : {}, footer: p.footer, media: demoMedia() } };
+    var p = ptGet(t.id); return { success: true, data: { team_id: t.id, name: t.name, theme: p.allow_theme ? p.theme : {}, footer: p.footer, staff: (p.staff || []).map(function (r) { var c = {}; for (var k in r) c[k] = r[k]; if (!r.show_contact) { c.email = ""; c.phone = ""; } delete c.show_contact; return c; }), media: demoMedia() } };
   }
   function demoUser() { try { return JSON.parse(localStorage.getItem("admin_user") || "null") || {}; } catch (e) { return {}; } }
   function portalAdmin(act, init, q) {
@@ -1081,7 +1090,7 @@
         competitions: [{ key: "all", name: "Whole season (all competitions)" }].concat(ts.success ? ts.data.competitions.map(function (c) { return { key: c.key, name: c.name }; }) : []), mvp: ptGet(mt).mvp } };
     }
     if (act === "save_team") { var sv = ptSave(+b.team_id, b); return sv ? { success: true, data: sv, message: "Saved" } : { success: false, message: "Demo storage is full. Try a smaller image." }; }
-    return { success: true, data: teams.filter(function (t) { return isAdmin || t.id === own; }).map(function (t) { var p = ptGet(t.id); return { id: t.id, name: t.name, logo: t.logo, slug: t.slug, team_id: t.id, can_grant: isAdmin, allow_theme: p.allow_theme, theme: p.theme, footer: p.footer }; }) };
+    return { success: true, data: teams.filter(function (t) { return isAdmin || t.id === own; }).map(function (t) { var p = ptGet(t.id); return { id: t.id, name: t.name, logo: t.logo, slug: t.slug, team_id: t.id, can_grant: isAdmin, allow_theme: p.allow_theme, theme: p.theme, footer: p.footer, mvp: p.mvp, staff: p.staff, manager: t.manager }; }) };
   }
   /* ---------- News Studio / Pages demo store (added 2026-12-13; kept in this browser) ---------- */
   var ED_KEY = "wcnl:demoEditor";

@@ -63,7 +63,7 @@
     ".wab-toc{position:sticky;top:76px;z-index:20;display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:hsl(var(--background,0 0% 100%) / .92);backdrop-filter:blur(6px);border-bottom:1px solid hsl(var(--border,214 32% 91%));justify-content:center;scrollbar-width:none}",
     ".wab-toc a{white-space:nowrap;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;color:inherit;border:1px solid transparent}.wab-toc a:hover{border-color:#c9a227}.wab-toc a.on{background:#0a1f44;color:#fff}",
     ".wab-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:1.4em 0}.wab-stat{display:flex;flex-direction:column;align-items:center;gap:2px;padding:18px 10px;border-radius:16px;background:linear-gradient(160deg,#0a1f44,#16306b);color:#fff;border-bottom:3px solid #c9a227;text-align:center}",
-    ".wab-si{font-size:22px}.wab-stat b{font-size:2.1rem;line-height:1.1;color:#e9c84a;font-variant-numeric:tabular-nums}.wab-sl{font-size:13px;opacity:.85}",
+    ".wab-si{font-size:22px;color:#e9c84a;display:flex;justify-content:center}.wab-stat b{font-size:2.1rem;line-height:1.1;color:#e9c84a;font-variant-numeric:tabular-nums}.wab-sl{font-size:13px;opacity:.85}",
     ".wab-divs{margin:1.2em 0;border:1px solid hsl(var(--border,214 32% 91%));border-radius:16px;overflow:hidden}.wab-tabs{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px;background:rgba(10,31,68,.04)}",
     ".wab-tab{width:var(--w);min-width:200px;display:flex;align-items:center;justify-content:center;gap:10px;padding:9px 12px;border-radius:10px;border:1px solid #d6dbe4;background:#fff;color:#0a1f44;font-weight:700;cursor:pointer;transition:transform .15s,background .15s}.wab-tab:hover{transform:scale(1.02);border-color:#c9a227}",
     ".wab-tab[aria-selected=true]{background:#0a1f44;color:#fff;border-color:#0a1f44}.wab-lv{width:22px;height:22px;border-radius:50%;background:#c9a227;color:#0a1f44;font-size:12px;display:inline-flex;align-items:center;justify-content:center}",
@@ -92,6 +92,23 @@
     ".ww-prose a.wab-club,.ww-prose a.wab-ln,html.dark .ww-prose a.wab-club,html.dark .ww-prose a.wab-ln{color:inherit}.ww-prose a.wab-club:hover .wab-cn{color:#a8861b}html.dark .ww-prose a.wab-club:hover .wab-cn{color:#e9c84a}",
     "@media(max-width:700px){.wab-dgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.wab-dgrid .wab-club{font-size:12.5px;padding:6px 8px;gap:6px}.wab-wgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wab-stats{grid-template-columns:repeat(2,1fr)}.ww-prose .ww-timeline:before{left:10px}.ww-prose .ww-tl-item{width:auto;margin-left:30px!important}.ww-prose .ww-tl-item:after{left:-29px!important;right:auto!important}.wab-tabs{padding:12px 10px;gap:5px}.wab-tab{min-width:0;width:calc(40% + var(--w) * .6);padding:8px 8px;gap:7px;font-size:14px;border-radius:9px}.wab-tab .wab-lv{width:20px;height:20px;font-size:11px;flex:none}.wab-toc{justify-content:flex-start;top:64px}}",
     "html.dark .wab-tab{background:#111827;border-color:#334155;color:#e5e7eb}html.dark .wab-tab{background:transparent;border-color:#334155;color:#e5e7eb}html.dark .wab-tab[aria-selected=true]{background:#1e3a6e;color:#fff;border-color:#1e3a6e}html.dark .wab-tabs{background:rgba(255,255,255,.03)}html.dark .wab-lv2 b{color:#e9c84a}html.dark .wab-toc a.on{background:#c9a227;color:#0a1f44}html.dark .wab-q{border-color:#334155}",
+    ".ww-prose .ww-cards.ww-cols{grid-template-columns:repeat(var(--ww-cols,3),minmax(0,1fr))}@media(max-width:700px){.ww-prose .ww-cards.ww-cols{grid-template-columns:minmax(0,1fr)}}.ww-prose [data-accent] .ww-card,.ww-prose .ww-card{border-top-color:var(--ww-acc,#c9a227)}",
+    ".ww-prose a.ww-btn{display:inline-block;padding:9px 18px;border-radius:999px;background:var(--ww-acc,#c9a227);color:#fff;font-weight:700;text-decoration:none}.ww-prose .ww-cta a.ww-btn{background:#c9a227;color:#0a1f44}.ww-prose .ww-cta[data-accent]{background:var(--ww-acc)}",
+    ".ww-prose .ww-tabs{margin:1.2em 0;border:1px solid hsl(var(--border,214 32% 91%));border-radius:16px;overflow:hidden}.wwt-bar{display:flex;gap:4px;padding:6px;overflow-x:auto;background:rgba(10,31,68,.04);border-bottom:1px solid hsl(var(--border,214 32% 91%))}",
+    ".wwt-b{flex:none;padding:8px 16px;border-radius:999px;border:0;background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}.wwt-b[aria-selected=true]{background:var(--ww-acc,#0a1f44);color:#fff}.ww-prose .ww-tab{padding:14px 18px}.ww-prose .ww-tab p{margin:0 0 .5em}",
+    ".ww-prose .ww-steps{list-style:none;counter-reset:wws;padding:0;margin:1.2em 0;display:grid;gap:12px}.ww-prose .ww-steps>li{counter-increment:wws;position:relative;padding:14px 16px 14px 70px;border-radius:14px;border:1px solid hsl(var(--border,214 32% 91%));background:hsl(var(--card,0 0% 100%));margin:0}",
+    ".ww-prose .ww-steps>li:before{content:counter(wws);position:absolute;left:16px;top:14px;width:38px;height:38px;border-radius:50%;background:var(--ww-acc,#0a1f44);color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #c9a227}.ww-prose .ww-steps h4{margin:2px 0 4px}.ww-prose .ww-steps p{margin:0}",
+    ".ww-prose .ww-counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:1.2em 0}.ww-prose .ww-counter{text-align:center;padding:18px 10px;border-radius:16px;background:var(--ww-acc,#0a1f44);color:#fff}.ww-prose .ww-counters[data-accent] .ww-counter{background:var(--ww-acc)}",
+    ".ww-prose .ww-counter strong{display:block;font-size:2.2em;line-height:1.1;color:#e9c84a;font-variant-numeric:tabular-nums}.ww-prose .ww-counter span{font-size:.9em;opacity:.9}",
+    ".wlb{margin:1.2em 0;border:1px solid hsl(var(--border,214 32% 91%));border-radius:16px;overflow:hidden;background:hsl(var(--card,0 0% 100%))}.wlb-head{padding:12px 16px;background:#0a1f44;color:#fff;font-weight:800;border-bottom:3px solid var(--ww-acc,#c9a227)}.wlb-head span{font-weight:500;color:#e9c84a;margin-left:6px;font-size:.9em}",
+    ".wlb-load{padding:16px;opacity:.7;font-size:.95em}.wlb-m{padding:10px 14px;border-bottom:1px solid hsl(var(--border,214 32% 91%))}.wlb-m:last-child{border:0}.wlb-md{font-size:12px;opacity:.65;margin-bottom:4px;text-align:center}",
+    ".wlb-ml{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}.wlb-club{min-width:0;display:flex}.wlb-aw{justify-content:flex-end}.wlb-aw .wab-club{flex-direction:row-reverse}.wlb-club .wab-club{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;font-weight:600;padding:0;border:0;background:none}",
+    ".wlb-club .wab-cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wlb-sc{padding:3px 10px;border-radius:999px;background:rgba(10,31,68,.08);font-weight:800;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}",
+    ".wlb-tw{overflow-x:auto}.wlb-tbl{width:100%;border-collapse:collapse;margin:0!important;font-size:14px}.ww-prose .wlb-tbl th,.ww-prose .wlb-tbl td{padding:8px 10px;border:0;border-bottom:1px solid hsl(var(--border,214 32% 91%));text-align:center;background:none;color:inherit}.ww-prose .wlb-tbl th{font-size:12px;opacity:.7}.ww-prose .wlb-tbl td:nth-child(2),.ww-prose .wlb-tbl th:nth-child(2){text-align:left}.wlb-pts{font-weight:800}",
+    ".wlb-sr{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid hsl(var(--border,214 32% 91%))}.wlb-sr:last-child{border:0}.wlb-rk{width:26px;height:26px;border-radius:50%;background:#0a1f44;color:#e9c84a;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}",
+    ".wlb-pi{flex:1;min-width:0;display:flex;flex-direction:column}.wlb-pi small{opacity:.65}.ww-prose a.wlb-pn{color:inherit;font-weight:700}.wlb-pn{font-weight:700}.wlb-g{white-space:nowrap}.wlb-g small{font-weight:400;opacity:.65}",
+    "html.dark .wlb{background:#0f172a;border-color:#334155}html.dark .wlb-sc{background:rgba(255,255,255,.1)}html.dark .wwt-bar{background:rgba(255,255,255,.04)}html.dark .ww-prose .ww-steps>li{background:#0f172a;border-color:#334155}html.dark .ww-prose .wlb-tbl th{background:none}",
+    "@media(max-width:640px){.wlb-club .wab-club{font-size:13px;gap:6px}.ww-prose .ww-steps>li{padding-left:62px}.ww-prose .ww-counter strong{font-size:1.8em}}",
     "html.dark " + sel("h2").split(",").join(",html.dark ") + "{color:#f1d77a}",
     "html.dark " + sel("a").split(",").join(",html.dark ") + "{color:#93c5fd}",
     "html.dark " + sel("th,td").split(",").join(",html.dark ") + "{border-color:#334155}html.dark " + sel("th").split(",").join(",html.dark ") + "{background:#1e3a8a}",
@@ -106,7 +123,7 @@
   var DEFAULT_ABOUT = function (n) {
     return "<h2>Who we are</h2><p>The " + esc(n) + " brings together clubs from across the region in a league pyramid, from the Premier Division down through the lower divisions, with promotion and relegation every season.</p>" + AB("stats") +
       '<div class="ww-callout ww-gold"><p><strong>Our mission:</strong> grow football in the west, from grassroots to the top flight, with fair play at the heart of every match.</p></div>' +
-      '<h2>What we stand for</h2><div class="ww-cards"><div class="ww-card"><h4>⚽ Fair play</h4><p>Respect for opponents, officials and fans in every match.</p></div><div class="ww-card"><h4>🌱 Grassroots</h4><p>A path for every player, from the local pitch to the top flight.</p></div><div class="ww-card"><h4>🤝 Community</h4><p>Clubs at the heart of their towns, bringing people together.</p></div></div>' +
+      '<h2>What we stand for</h2><div class="ww-cards"><div class="ww-card"><h4>Fair play</h4><p>Respect for opponents, officials and fans in every match.</p></div><div class="ww-card"><h4>Grassroots</h4><p>A path for every player, from the local pitch to the top flight.</p></div><div class="ww-card"><h4>Community</h4><p>Clubs at the heart of their towns, bringing people together.</p></div></div>' +
       "<h2>The league pyramid</h2><p>Pick a division to see its clubs.</p>" + AB("divisions") + "<h2>Season stars</h2>" + AB("leaders") + "<h2>Our clubs</h2>" + AB("teams") +
       '<div class="ww-cta"><h3>Get in touch</h3><p>For registrations, sponsorship or media requests, our team is happy to help.</p><p><a class="ww-btn" href="/contact">Contact the league</a></p></div>';
   };
@@ -150,11 +167,14 @@
     if (withName !== false) a.appendChild(h("span", "wab-cn", esc(t.name)));
     return a;
   }
+  function svg(d) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; }
+  var ICON = { shield: svg('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'), user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'),
+    pitch: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.5"/>'), ball: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/>') };
   var aboutData = null;
   function loadAbout() { if (!aboutData) aboutData = getJSON("/about_data.php").then(function (j) { return j.data; }).catch(function (e) { aboutData = null; throw e; }); return aboutData; }
   function blockStats(b) {
     b.innerHTML = ""; b.className = "wab-stats";
-    var defs = [["clubs", "Clubs", "🛡️"], ["players", "Players", "👟"], ["matches", "Matches played", "🏟️"], ["goals", "Goals scored", "⚽"]], nums = {};
+    var defs = [["clubs", "Clubs", ICON.shield], ["players", "Players", ICON.user], ["matches", "Matches played", ICON.pitch], ["goals", "Goals scored", ICON.ball]], nums = {};
     defs.forEach(function (d) { var c = h("div", "wab-stat"); c.appendChild(h("span", "wab-si", d[2])); nums[d[0]] = h("b", "", "0"); c.appendChild(nums[d[0]]); c.appendChild(h("span", "wab-sl", d[1])); b.appendChild(c); });
     loadAbout().then(function (d) { onVisible(b, function () { defs.forEach(function (x) { countUp(nums[x[0]], d[x[0]]); }); }); }).catch(function () { b.remove(); });
   }
@@ -208,25 +228,130 @@
       b.appendChild(v);
     }).catch(function () { b.remove(); });
   }
-  function enhanceAbout(node) {
-    var prose = node.querySelector(".ww-prose"); if (!prose) return;
+  // ---- interactive blocks from the admin writer: work on every page that shows writer content (news, pages, About)
+  var ACC = { gold: "#c9a227", green: "#16a34a", blue: "#2563eb", red: "#dc2626", purple: "#7c3aed", navy: "#0a1f44" };
+  var fxCache = {};
+  function fx(type) { return fxCache[type] || (fxCache[type] = getJSON("/fixtures.php?action=list&type=" + type + (type === "results" ? "&limit=300" : "&limit=200")).then(function (j) { return Array.isArray(j.data) ? j.data : []; }).catch(function (e) { delete fxCache[type]; throw e; })); }
+  function tName(t, alt) { return (t && typeof t === "object" ? t.name : t) || alt || ""; }
+  function nf(x) {
+    var num = function (v) { return v == null || v === "" ? null : +v; };
+    var dt = String(x.date || x.fixture_date || ""), m = dt.match(/^(\d{4}-\d{2}-\d{2})[T ]?(\d{2}:\d{2})?/);
+    return { home: tName(x.homeTeam, x.home_team_name), away: tName(x.awayTeam, x.away_team_name), hl: (x.homeTeam && x.homeTeam.logo) || x.home_team_logo || "", al: (x.awayTeam && x.awayTeam.logo) || x.away_team_logo || "",
+      hs: num(x.home_score != null ? x.home_score : x.homeScore), as: num(x.away_score != null ? x.away_score : x.awayScore), date: m ? m[1] : dt, time: String(x.time || x.fixture_time || (m && m[2]) || "").slice(0, 5),
+      div: x.division_name || x.division || x.competition_name || "" };
+  }
+  function divOk(f, d) { if (!d) return true; d = d.toLowerCase(); return (f.div || "").toLowerCase() === d || (f.div || "").toLowerCase().indexOf(d) === 0; }
+  function fmtDate(d) { var t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }); }
+  function clubCell(name, logo) { var c = h("span", "wlb-club"); c.appendChild(teamLink({ name: name, logo: logo }, 26)); return c; }
+  function liveMatches(b, type) {
+    var n = Math.max(1, Math.min(20, +b.getAttribute("data-n") || 5)), d = b.getAttribute("data-division") || "";
+    b.innerHTML = ""; b.appendChild(h("div", "wlb-head", (type === "upcoming" ? "Upcoming matches" : "Latest results") + (d ? " <span>" + esc(d) + "</span>" : "")));
+    var list = h("div", "wlb-list", '<div class="wlb-load">Loading…</div>'); b.appendChild(list);
+    fx(type).then(function (all) {
+      var rows = all.map(nf).filter(function (f) { return f.home && f.away && divOk(f, d) && (type === "results" ? f.hs != null : f.hs == null || true); });
+      if (type === "upcoming") rows.sort(function (x, y) { return (x.date + x.time) < (y.date + y.time) ? -1 : 1; }); else rows.sort(function (x, y) { return x.date < y.date ? 1 : -1; });
+      rows = rows.slice(0, n); list.innerHTML = "";
+      if (!rows.length) { list.appendChild(h("div", "wlb-load", type === "upcoming" ? "No upcoming matches right now." : "No results yet.")); return; }
+      rows.forEach(function (f) {
+        var r = h("div", "wlb-m"); r.appendChild(h("div", "wlb-md", esc(fmtDate(f.date)) + (f.div && !d ? " · " + esc(f.div) : "")));
+        var line = h("div", "wlb-ml"); line.appendChild(clubCell(f.home, f.hl));
+        line.appendChild(h("span", "wlb-sc", type === "results" ? esc(f.hs) + " - " + esc(f.as) : esc(f.time || "TBC")));
+        var aw = clubCell(f.away, f.al); aw.classList.add("wlb-aw"); line.appendChild(aw); r.appendChild(line); list.appendChild(r);
+      });
+    }).catch(function () { list.innerHTML = '<div class="wlb-load">Matches could not be loaded.</div>'; });
+  }
+  function liveTable(b) {
+    var n = Math.max(3, Math.min(30, +b.getAttribute("data-n") || 8)), d = b.getAttribute("data-division") || "";
+    b.innerHTML = ""; var list = h("div", "wlb-list", '<div class="wlb-load">Loading…</div>');
+    fx("results").then(function (all) {
+      var rows = all.map(nf).filter(function (f) { return f.hs != null && f.as != null; });
+      if (!d) { var cnt = {}; rows.forEach(function (f) { if (f.div) cnt[f.div] = (cnt[f.div] || 0) + 1; }); d = Object.keys(cnt).sort(function (x, y) { return cnt[y] - cnt[x]; })[0] || ""; }
+      rows = rows.filter(function (f) { return divOk(f, d); });
+      var t = {}; rows.forEach(function (f) { [[f.home, f.hl, f.hs, f.as], [f.away, f.al, f.as, f.hs]].forEach(function (x) {
+        var r = t[x[0]] || (t[x[0]] = { name: x[0], logo: x[1], p: 0, w: 0, dr: 0, l: 0, gd: 0, pts: 0 }); r.p++; r.gd += x[2] - x[3];
+        if (x[2] > x[3]) { r.w++; r.pts += 3; } else if (x[2] === x[3]) { r.dr++; r.pts++; } else r.l++; }); });
+      var tb = Object.keys(t).map(function (k) { return t[k]; }).sort(function (x, y) { return y.pts - x.pts || y.gd - x.gd || x.name.localeCompare(y.name); }).slice(0, n);
+      b.insertBefore(h("div", "wlb-head", "League table" + (d ? " <span>" + esc(d) + "</span>" : "")), list);
+      if (!tb.length) { list.innerHTML = '<div class="wlb-load">No results yet.</div>'; return; }
+      var tab = h("table", "wlb-tbl"); tab.innerHTML = "<thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead>";
+      var body = h("tbody"); tb.forEach(function (r, i) { var tr = h("tr"); tr.appendChild(h("td", "", String(i + 1))); var tc = h("td"); tc.appendChild(clubCell(r.name, r.logo)); tr.appendChild(tc);
+        [r.p, r.w, r.dr, r.l, (r.gd > 0 ? "+" : "") + r.gd].forEach(function (v) { tr.appendChild(h("td", "", esc(v))); }); tr.appendChild(h("td", "wlb-pts", esc(r.pts))); body.appendChild(tr); });
+      tab.appendChild(body); list.innerHTML = ""; var wrap = h("div", "wlb-tw"); wrap.appendChild(tab); list.appendChild(wrap);
+    }).catch(function () { list.innerHTML = '<div class="wlb-load">The table could not be loaded.</div>'; });
+    b.appendChild(list);
+  }
+  function liveScorers(b) {
+    var n = Math.max(1, Math.min(20, +b.getAttribute("data-n") || 5));
+    b.innerHTML = ""; b.appendChild(h("div", "wlb-head", "Top scorers")); var list = h("div", "wlb-list", '<div class="wlb-load">Loading…</div>'); b.appendChild(list);
+    getJSON("/players.php?action=list&type=top_scorers&limit=" + n).then(function (j) {
+      var ps = (j.data || []).slice(0, n); list.innerHTML = ""; if (!ps.length) { list.innerHTML = '<div class="wlb-load">No goals yet.</div>'; return; }
+      ps.forEach(function (p, i) { var r = h("div", "wlb-sr"); r.appendChild(h("span", "wlb-rk", String(i + 1)));
+        var nm = h(W.playerUrl ? "a" : "span", "wlb-pn", esc(p.name || p.player_name || "")); if (W.playerUrl && p.id) nm.href = W.playerUrl(p.id, p.name);
+        var info = h("span", "wlb-pi"); info.appendChild(nm); info.appendChild(h("small", "", esc(p.teamName || p.team_name || p.team || ""))); r.appendChild(info);
+        r.appendChild(h("b", "wlb-g", esc(p.goals || 0) + " <small>goals</small>")); list.appendChild(r); });
+    }).catch(function () { list.innerHTML = '<div class="wlb-load">Top scorers could not be loaded.</div>'; });
+  }
+  function enhanceProse(prose) {
+    if (!prose.classList.contains("ww-prose")) prose.classList.add("ww-prose");
     [].forEach.call(prose.querySelectorAll(".ww-auto"), function (b) {
-      b.removeAttribute("contenteditable");
-      if (b.classList.contains("ww-auto-stats")) blockStats(b); else if (b.classList.contains("ww-auto-divisions")) blockDivisions(b);
-      else if (b.classList.contains("ww-auto-teams")) blockTeams(b); else if (b.classList.contains("ww-auto-leaders")) blockLeaders(b); else b.remove();
+      if (b.__wwx) return; b.__wwx = 1; b.removeAttribute("contenteditable");
+      var c = b.classList, ac = ACC[b.getAttribute("data-accent")]; if (ac) b.style.setProperty("--ww-acc", ac);
+      if (c.contains("ww-auto-stats")) blockStats(b); else if (c.contains("ww-auto-divisions")) blockDivisions(b);
+      else if (c.contains("ww-auto-teams")) blockTeams(b); else if (c.contains("ww-auto-leaders")) blockLeaders(b);
+      else if (c.contains("ww-auto-fixtures")) { b.classList.add("wlb"); liveMatches(b, "upcoming"); } else if (c.contains("ww-auto-results")) { b.classList.add("wlb"); liveMatches(b, "results"); }
+      else if (c.contains("ww-auto-table")) { b.classList.add("wlb"); liveTable(b); } else if (c.contains("ww-auto-scorers")) { b.classList.add("wlb"); liveScorers(b); }
+      else b.remove();
     });
+    [].forEach.call(prose.querySelectorAll("[data-accent]"), function (x) { var ac = ACC[x.getAttribute("data-accent")]; if (ac) x.style.setProperty("--ww-acc", ac); });
+    [].forEach.call(prose.querySelectorAll(".ww-cards[data-cols]"), function (x) { var n = Math.max(1, Math.min(4, +x.getAttribute("data-cols") || 3)); x.style.setProperty("--ww-cols", n); x.classList.add("ww-cols"); });
     // FAQ accordion
     [].forEach.call(prose.querySelectorAll(".ww-faq-item"), function (it, i) {
+      if (it.__wwx) return; it.__wwx = 1;
       var q = it.querySelector("h4,h3,strong"); if (!q) return;
       var btn = h("button", "wab-fq"); btn.type = "button"; btn.innerHTML = "<span>" + q.innerHTML + '</span><i aria-hidden="true">+</i>';
       var ans = h("div", "wab-fa"); var inner = h("div", "wab-fai"); ans.appendChild(inner);
       while (q.nextSibling) inner.appendChild(q.nextSibling);
       q.replaceWith(btn); it.appendChild(ans);
-      var id = "wab-fa-" + i; ans.id = id; btn.setAttribute("aria-controls", id); btn.setAttribute("aria-expanded", "false");
+      var id = "wab-fa-" + (++uid); ans.id = id; btn.setAttribute("aria-controls", id); btn.setAttribute("aria-expanded", "false");
       btn.addEventListener("click", function () { var open = !it.classList.contains("open"); it.classList.toggle("open", open); btn.setAttribute("aria-expanded", String(open)); });
     });
-    // timeline + cards reveal on scroll
-    [].forEach.call(prose.querySelectorAll(".ww-tl-item,.ww-card"), function (x, i) { x.classList.add("wab-rev"); x.style.transitionDelay = (i % 4) * 80 + "ms"; onVisible(x, function () { x.classList.add("in"); }); });
+    // tabs
+    [].forEach.call(prose.querySelectorAll(".ww-tabs"), function (tb) {
+      if (tb.__wwx) return; tb.__wwx = 1;
+      var panes = [].filter.call(tb.children, function (x) { return x.classList.contains("ww-tab"); }); if (!panes.length) return;
+      var bar = h("div", "wwt-bar"); bar.setAttribute("role", "tablist"); var g = "wwt" + (++uid);
+      function show(i) { panes.forEach(function (p, k) { p.hidden = k !== i; bar.children[k].setAttribute("aria-selected", String(k === i)); bar.children[k].tabIndex = k === i ? 0 : -1; }); }
+      panes.forEach(function (p, i) {
+        var hd = p.querySelector("h4,h3"); var bt = h("button", "wwt-b", hd ? hd.innerHTML : "Tab " + (i + 1)); bt.type = "button"; bt.setAttribute("role", "tab"); bt.id = g + "b" + i;
+        p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", bt.id); if (hd) hd.remove();
+        bt.addEventListener("click", function () { show(i); });
+        bt.addEventListener("keydown", function (e) { var k = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!k) return; e.preventDefault(); var j = (i + k + panes.length) % panes.length; show(j); bar.children[j].focus(); });
+        bar.appendChild(bt);
+      });
+      tb.insertBefore(bar, tb.firstChild); show(0);
+    });
+    // counters count up
+    [].forEach.call(prose.querySelectorAll(".ww-counter strong"), function (st) {
+      if (st.__wwx) return; st.__wwx = 1; var raw = st.textContent.trim(), m = raw.match(/^([^\d]*)([\d,]+)(.*)$/); if (!m) return;
+      var to = +m[2].replace(/,/g, ""); if (!isFinite(to)) return;
+      var num = h("span", "", "0"); st.textContent = m[1]; st.appendChild(num); st.appendChild(document.createTextNode(m[3]));
+      onVisible(st, function () { countUp(num, to); });
+    });
+    // timeline, cards, steps reveal on scroll
+    [].forEach.call(prose.querySelectorAll(".ww-tl-item,.ww-card,.ww-steps>li,.ww-counter"), function (x, i) { if (x.__wwr) return; x.__wwr = 1; x.classList.add("wab-rev"); x.style.transitionDelay = (i % 4) * 80 + "ms"; onVisible(x, function () { x.classList.add("in"); }); });
+  }
+  var uid = 0;
+  function scan() {
+    [].forEach.call(document.querySelectorAll(".prose,.ww-prose"), function (p) {
+      if (p.closest("[contenteditable=true]") || p.isContentEditable) return;
+      if (p.querySelector(".ww-auto,.ww-faq-item,.ww-tabs,.ww-counter,.ww-tl-item,.ww-card,.ww-steps,.ww-cta,[data-ww-block]")) enhanceProse(p);
+    });
+  }
+  var scanT = 0; function scanSoon() { if (scanT) return; scanT = setTimeout(function () { scanT = 0; try { scan(); } catch (e) { if (window.console) console.warn("blocks", e); } }, 120); }
+  W.enhanceProse = enhanceProse;
+  function enhanceAbout(node) {
+    var prose = node.querySelector(".ww-prose"); if (!prose) return;
+    enhanceProse(prose);
     // "On this page" chips from the headings
     var toc = node.querySelector(".wab-toc"), hs = prose.querySelectorAll("h2");
     if (toc && hs.length >= 3) {
@@ -276,6 +401,7 @@
     }
   }
   addCss();
+  if ("MutationObserver" in window) { var mo = function () { new MutationObserver(scanSoon).observe(document.body, { childList: true, subtree: true }); scanSoon(); }; if (document.body) mo(); else document.addEventListener("DOMContentLoaded", mo); }
   ["pushState", "replaceState"].forEach(function (k) { var o = history[k]; history[k] = function () { var r = o.apply(this, arguments); setTimeout(onRoute, 50); return r; }; });
   window.addEventListener("popstate", function () { setTimeout(onRoute, 50); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", onRoute); else onRoute();

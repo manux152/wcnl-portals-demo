@@ -199,7 +199,7 @@
         })();
       }).catch(function (e) { say(st, e.message, "err"); }).then(function () { if (mode === "one") { sendBtn.disabled = false; } });
     } });
-    box.appendChild(el("div", { class: "ec-split" }, [
+    var ecSend; box.appendChild(ecSend = el("div", { class: "ec-split" }, [
       el("section", { class: "ec-card" }, [
         el("h2", { text: "New email" }),
         field("Start from a template", tsel),
@@ -212,6 +212,7 @@
       ]),
       el("section", { class: "ec-card" }, [pv])
     ]));
+    if (window.WCNL && WCNL.splitPanes) WCNL.splitPanes(ecSend, { key: "email-send", def: 0.45, min: 280, max: 900, stack: 1000 });
     pv.update("", "", true);
   }
 
@@ -227,7 +228,8 @@
       var st = status();
       form.appendChild(el("h2", { text: t.id ? "Edit template" : "New template" }));
       if (t.category === "automation") form.appendChild(el("p", { class: "ec-muted", text: "This template is used by an automatic email. Keep {{code_box}} in code emails so the code is shown." }));
-      form.appendChild(el("div", { class: "ec-split" }, [el("div", null, [field("Template name", name), field("Subject", subject), el("div", { class: "ec-sub", text: "Message" }), ed]), pv]));
+      var ecTpl = el("div", { class: "ec-split" }, [el("div", null, [field("Template name", name), field("Subject", subject), el("div", { class: "ec-sub", text: "Message" }), ed]), pv]); form.appendChild(ecTpl);
+      if (window.WCNL && WCNL.splitPanes) WCNL.splitPanes(ecTpl, { key: "email-tpl", def: 0.45, min: 280, max: 900, stack: 1000 });
       form.appendChild(el("div", { class: "ec-row" }, [
         el("button", { type: "button", class: "ec-btn ec-gold", text: "Save template", onclick: function () {
           say(st, "Saving…");

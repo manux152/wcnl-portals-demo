@@ -70,7 +70,7 @@
 
   // ------------------------------------------------------------------ calendar view
   function Cal(root, opts) {
-    this.root = root; this.full = !!opts.full;
+    this.root = root; this.full = !!opts.full; this.embed = opts.embed || "";
     var t = new Date(); this.cur = new Date(t.getFullYear(), t.getMonth(), 1); this.sel = todayStr();
     var q = /[?&]date=(\d{4}-\d{2}-\d{2})/.exec(location.search); if (q && this.full) { this.sel = q[1]; var d = parse(q[1]); this.cur = new Date(d.getFullYear(), d.getMonth(), 1); }
     this.showAll = false; this.draw(); this.load();
@@ -100,7 +100,7 @@
     var days = cache[this.key()] || {};
 
     var head = el("div", { class: "wcal-head" }, [
-      el("h3", { class: "wcal-title" }, [icon("cal"), this.full ? "League calendar" : "Calendar"]),
+      el("h3", { class: "wcal-title" }, [icon("cal"), this.embed ? "Fixtures calendar" : this.full ? "League calendar" : "Calendar"]),
       el("div", { class: "wcal-nav" }, [
         el("button", { type: "button", class: "wcal-ib", "aria-label": "Previous month", title: "Previous month", html: ICON.left, onclick: function () { self.move(-1); } }),
         el("span", { class: "wcal-month", "aria-live": "polite", text: this.cur.toLocaleDateString(undefined, { month: "long", year: "numeric" }) }),
@@ -330,7 +330,7 @@
     if (cssDone) return; cssDone = true;
     var s = document.createElement("style"); s.setAttribute("data-wcnl", "admin-calendar");
     s.textContent = [
-      ".wcal{display:block;min-width:0}.wcal.mini{background:hsl(var(--card,0 0% 100%));border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;padding:20px}",
+      ".wcal{display:block;min-width:0}.wcal-embed .wcal{background:hsl(var(--card,0 0% 100%));border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;padding:20px}.wcal-embed .wcal .wcal-title{font-size:20px}.wcal.mini{background:hsl(var(--card,0 0% 100%));border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;padding:20px}",
       ".wcal-i{display:inline-flex;width:15px;height:15px;flex:none}.wcal-i svg{width:100%;height:100%}",
       ".wcal-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.wcal-title{display:flex;align-items:center;gap:8px;margin:0;font-size:18px;font-weight:700;margin-right:auto}.wcal-title .wcal-i{width:20px;height:20px;color:#c9a227}",
       ".wcal.full .wcal-title{font-size:24px;font-weight:800}",
@@ -393,10 +393,10 @@
 
   W.mountAdminCalendar = function (el0, opts) { addCss(); return new Cal(el0, opts || {}); };
   function comp(React, J, full) {
-    return function WcnlCalendar() {
-      var ref = React.useRef(null);
-      React.useEffect(function () { W.mountAdminCalendar(ref.current, { full: full }); }, []);
-      return J.jsx("div", { ref: ref, className: full ? "wa-page" : "", style: full ? { maxWidth: 1400 } : undefined });
+    return function WcnlCalendar(props) {
+      var ref = React.useRef(null), embed = props && props.embed;
+      React.useEffect(function () { W.mountAdminCalendar(ref.current, { full: full, embed: embed }); }, []);
+      return J.jsx("div", { ref: ref, className: full && !embed ? "wa-page" : "wcal-embed", style: full && !embed ? { maxWidth: 1400 } : undefined });
     };
   }
   var CW = null, CP = null;

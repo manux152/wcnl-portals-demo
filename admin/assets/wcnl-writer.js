@@ -74,7 +74,7 @@
     BLOCKQUOTE: 1, PRE: 1, CODE: 1, UL: 1, OL: 1, LI: 1, A: 1, IMG: 1, FIGURE: 1, FIGCAPTION: 1, TABLE: 1, THEAD: 1, TBODY: 1, TFOOT: 1, TR: 1, TH: 1, TD: 1, CAPTION: 1, COLGROUP: 1, COL: 1,
     HR: 1, SPAN: 1, DIV: 1, IFRAME: 1, VIDEO: 1, SOURCE: 1 };
   var DROP = { SCRIPT: 1, STYLE: 1, META: 1, LINK: 1, OBJECT: 1, EMBED: 1, FORM: 1, INPUT: 1, BUTTON: 1, SELECT: 1, TEXTAREA: 1, NOSCRIPT: 1, TITLE: 1, HEAD: 1, SVG: 1, MATH: 1, XML: 1 };
-  var ATTRS = { href: 1, target: 1, rel: 1, src: 1, alt: 1, title: 1, width: 1, height: 1, colspan: 1, rowspan: 1, style: 1, class: 1, "data-checked": 1, controls: 1, allowfullscreen: 1, frameborder: 1, allow: 1, loading: 1, poster: 1, type: 1, contenteditable: 1, start: 1 };
+  var ATTRS = { href: 1, target: 1, rel: 1, src: 1, alt: 1, title: 1, width: 1, height: 1, colspan: 1, rowspan: 1, style: 1, class: 1, "data-checked": 1, controls: 1, allowfullscreen: 1, frameborder: 1, allow: 1, loading: 1, poster: 1, type: 1, contenteditable: 1, start: 1, "data-ww-block": 1, "data-n": 1, "data-division": 1, "data-accent": 1, "data-cols": 1, "data-ww-live": 1 };
   var STYLES = /^(color|background-color|text-align|width|max-width|float|margin|margin-left|margin-right|padding-left|font-size|vertical-align|text-decoration|font-weight|font-style)$/;
   var SAFE_IFRAME = /^https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com|player\.vimeo\.com)\//i;
   function safeUrl(u) { u = String(u || "").trim(); if (/^(javascript|vbscript|data:(?!image\/(png|jpe?g|gif|webp);))/i.test(u.replace(/\s+/g, ""))) return ""; return u; }
@@ -148,6 +148,76 @@
     return null;
   }
   W.videoEmbed = videoEmbed;
+
+  /* ---------------------------------------------------------------- resizable panes (Update 61)
+     W.splitPanes(grid, {key, def, min, max, stack}) : grid has two children [main, side]. Adds a handle
+     between them that can be dragged left/right (or moved with the arrow keys) to give the writer more room,
+     double-click to reset, and a button to hide/show the side column. Width is remembered per key. */
+  W.splitPanes = function (grid, o) {
+    o = o || {}; if (!grid || grid.__wsp || grid.children.length < 2) return;
+    grid.__wsp = true; injectSplitCss();
+    var key = "wcnl:split:" + (o.key || "x"), min = o.min || 220, max = o.max || 720, stack = o.stack || 1100;
+    var main = grid.children[0], side = grid.children[1];
+    var saved = null; try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
+    var w = saved && saved.w ? saved.w : null, hidden = !!(saved && saved.hidden);
+    function defW() { var d = o.def || 330; return d < 1 ? Math.round(grid.clientWidth * d) : d; }
+    var h = document.createElement("div"); h.className = "wsp-h"; h.setAttribute("role", "separator"); h.setAttribute("aria-orientation", "vertical");
+    h.setAttribute("aria-label", "Drag to resize. Double-click to reset."); h.tabIndex = 0; h.title = "Drag left or right to resize · double-click to reset";
+    h.innerHTML = '<span class="wsp-grip" aria-hidden="true"></span><button type="button" class="wsp-tg" aria-label="Hide side panel" title="Hide side panel"></button>';
+    var tg = h.querySelector(".wsp-tg");
+    grid.insertBefore(h, side); grid.classList.add("wsp");
+    function save() { try { localStorage.setItem(key, JSON.stringify({ w: w, hidden: hidden })); } catch (e) {} }
+    function apply() {
+      var narrow = window.innerWidth <= stack;
+      grid.classList.toggle("wsp-stacked", narrow); grid.classList.toggle("wsp-hidden", hidden && !narrow);
+      if (narrow) { grid.style.gridTemplateColumns = ""; return; }
+      var cw = grid.clientWidth, sw = Math.max(min, Math.min(max, w || defW(), cw - 360));
+      grid.style.gridTemplateColumns = hidden ? "minmax(0,1fr) 22px 0px" : "minmax(0,1fr) 22px " + sw + "px";
+      side.style.display = hidden ? "none" : "";
+      h.setAttribute("aria-valuenow", String(Math.round(sw)));
+      tg.setAttribute("aria-label", hidden ? "Show side panel" : "Hide side panel"); tg.title = tg.getAttribute("aria-label");
+      tg.classList.toggle("open", hidden);
+    }
+    var drag = null;
+    h.addEventListener("pointerdown", function (e) {
+      if (e.target === tg || window.innerWidth <= stack) return;
+      if (hidden) { hidden = false; }
+      drag = { x: e.clientX, w: side.getBoundingClientRect().width || defW() }; h.setPointerCapture(e.pointerId); grid.classList.add("wsp-drag"); e.preventDefault();
+    });
+    h.addEventListener("pointermove", function (e) { if (!drag) return; w = Math.round(drag.w - (e.clientX - drag.x)); if (w < min - 80) { hidden = true; w = drag.w; } else { hidden = false; w = Math.max(min, Math.min(max, w)); } apply(); });
+    function end() { if (!drag) return; drag = null; grid.classList.remove("wsp-drag"); save(); }
+    h.addEventListener("pointerup", end); h.addEventListener("pointercancel", end);
+    h.addEventListener("dblclick", function (e) { if (e.target === tg) return; w = null; hidden = false; save(); apply(); });
+    h.addEventListener("keydown", function (e) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; e.preventDefault();
+      w = Math.max(min, Math.min(max, (w || defW()) + (e.key === "ArrowLeft" ? 40 : -40))); hidden = false; save(); apply();
+    });
+    tg.addEventListener("click", function () { hidden = !hidden; save(); apply(); });
+    window.addEventListener("resize", apply);
+    apply(); setTimeout(apply, 60);
+    return { apply: apply };
+  };
+  var splitCss = false;
+  function injectSplitCss() {
+    if (splitCss) return; splitCss = true;
+    var s = document.createElement("style"); s.setAttribute("data-wcnl", "split-panes");
+    s.textContent = [
+      ".wsp{display:grid!important;column-gap:0!important;align-items:start}.wsp>:first-child{min-width:0}.wsp>:last-child{min-width:0}",
+      ".wsp-h{position:sticky;top:90px;align-self:stretch;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;cursor:col-resize;touch-action:none;outline:none;border-radius:8px}",
+      ".wsp-h:before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;transform:translateX(-50%);background:hsl(var(--border,214 32% 91%));border-radius:2px;transition:background .15s}",
+      ".wsp-h:hover:before,.wsp-h:focus-visible:before,.wsp-drag .wsp-h:before{background:#c9a227;width:3px}",
+      ".wsp-grip{position:relative;margin-top:40px;width:14px;height:44px;border-radius:7px;background:hsl(var(--card,0 0% 100%));border:1px solid hsl(var(--border,214 32% 91%));box-shadow:0 1px 3px rgba(0,0,0,.08)}",
+      ".wsp-grip:after{content:'';position:absolute;inset:12px 4px;background:repeating-linear-gradient(90deg,#94a3b8 0 1.5px,transparent 1.5px 4px)}",
+      ".wsp-h:hover .wsp-grip,.wsp-h:focus-visible .wsp-grip{border-color:#c9a227}",
+      ".wsp-tg{position:relative;margin-top:8px;width:20px;height:20px;border-radius:50%;border:1px solid hsl(var(--border,214 32% 91%));background:hsl(var(--card,0 0% 100%));cursor:pointer;padding:0}",
+      ".wsp-tg:after{content:'';position:absolute;left:6px;top:5px;width:6px;height:6px;border-right:2px solid #64748b;border-top:2px solid #64748b;transform:rotate(45deg)}",
+      ".wsp-tg.open:after{left:7px;transform:rotate(-135deg)}.wsp-tg:hover{border-color:#c9a227}",
+      ".wsp-drag{user-select:none;cursor:col-resize}.wsp-drag iframe{pointer-events:none}",
+      ".wsp-stacked{grid-template-columns:minmax(0,1fr)!important;row-gap:16px}.wsp-stacked>.wsp-h{display:none}.wsp-stacked>:last-child{display:block!important}",
+      "html.dark .wsp-grip,html.dark .wsp-tg{background:#0f172a;border-color:#334155}"
+    ].join("\n");
+    document.head.appendChild(s);
+  }
 
   /* ---------------------------------------------------------------- upload */
   function readUrl(file) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = function () { rej(new Error("Couldn't read the file")); }; fr.readAsDataURL(file); }); }
@@ -283,7 +353,22 @@
     function curBlock() { var s = window.getSelection(); if (!s.rangeCount) return null; var n = s.anchorNode; while (n && n !== doc) { if (n.nodeType === 1 && /^(P|H[1-6]|LI|BLOCKQUOTE|PRE|DIV|TD|TH|FIGCAPTION)$/.test(n.tagName)) return n; n = n.parentNode; } return null; }
     function closest(sel) { var s = window.getSelection(); if (!s.rangeCount) return null; var n = s.anchorNode; n = n && (n.nodeType === 1 ? n : n.parentElement); var c = n && n.closest ? n.closest(sel) : null; return c && doc.contains(c) ? c : null; }
     function exec(c, v) { if (sourceMode) return; restoreSel(); try { document.execCommand("styleWithCSS", false, c === "foreColor" || c === "hiliteColor"); } catch (e) {} document.execCommand(c, false, v == null ? null : v); try { document.execCommand("styleWithCSS", false, false); } catch (e) {} changed(true); refresh(); }
-    function insertHTML(h) { if (sourceMode) { var p = src.selectionStart || src.value.length; src.value = src.value.slice(0, p) + h + src.value.slice(src.selectionEnd || p); changed(true); return; } restoreSel(); document.execCommand("insertHTML", false, h); changed(true); }
+    function insertHTML(h) { if (sourceMode) { var p = src.selectionStart || src.value.length; src.value = src.value.slice(0, p) + h + src.value.slice(src.selectionEnd || p); changed(true); return; } restoreSel(); if (/data-ww-block=|class="ww-(auto|faq|tabs|cards|timeline|steps|counters|cta)\b/.test(h) && placeBlock(h)) { changed(true); return; } document.execCommand("insertHTML", false, h); saveSel(); changed(true); }
+    // Interactive blocks are put in as whole nodes after the paragraph holding the caret (Chrome breaks
+    // contenteditable=false boxes when they go through execCommand), never inside another block.
+    function placeBlock(h) {
+      var s = window.getSelection(), at = null;
+      if (s.rangeCount && doc.contains(s.getRangeAt(0).startContainer)) { at = s.getRangeAt(0).startContainer; if (at === doc) at = doc.childNodes[s.getRangeAt(0).startOffset] || null; }
+      while (at && at.parentNode && at.parentNode !== doc) at = at.parentNode;
+      if (at && at.parentNode !== doc) at = null;
+      var t = document.createElement("template"); t.innerHTML = h; var nodes = [].slice.call(t.content.childNodes);
+      if (!nodes.length) return false;
+      if (at && at.nodeType === 1 && at.tagName === "P" && !at.textContent.trim() && !at.querySelector("img,iframe,video")) { at.replaceWith(t.content); }
+      else if (at) at.after(t.content); else doc.appendChild(t.content);
+      var last = nodes[nodes.length - 1]; if (!last.tagName || last.tagName !== "P") { last = document.createElement("p"); last.innerHTML = "<br>"; nodes[nodes.length - 1].after(last); }
+      doc.focus(); var r = document.createRange(); r.setStart(last, 0); r.collapse(true); s.removeAllRanges(); s.addRange(r); savedRange = r.cloneRange();
+      return true;
+    }
 
     /* --- history (own undo stack, survives table/image edits) --- */
     function caretOffset() { var s = window.getSelection(); if (!s.rangeCount || !doc.contains(s.anchorNode)) return -1; var r = document.createRange(); r.selectNodeContents(doc); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().length; }

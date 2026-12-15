@@ -66,7 +66,7 @@
     ".ws-title{width:100%;border:0;border-bottom:2px solid transparent;background:transparent;color:inherit;font-family:inherit;font-size:30px;font-weight:700;line-height:1.25;padding:6px 2px;outline:none}.ws-title:focus{border-bottom-color:#c9a227}@media (max-width:640px){.ws-title{font-size:22px}}",
     ".ws-ex-in{width:100%;box-sizing:border-box;border:1px solid hsl(var(--border,214 32% 91%));border-radius:10px;background:hsl(var(--card,0 0% 100%));color:inherit;font-family:inherit;font-size:16px;line-height:1.5;padding:10px 12px;resize:vertical;min-height:64px;margin:8px 0 12px}",
     ".ws-count{font-size:12px;color:hsl(var(--muted-foreground,215 16% 47%));text-align:right;margin:-8px 0 8px}.ws-count.warn{color:#b45309}",
-    ".ws-side{display:grid;gap:12px;position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto;padding-bottom:10px}@media(max-width:1100px){.ws-side{position:static;max-height:none}}",
+    ".ws-side{display:grid;gap:12px;padding-bottom:10px;min-width:0}@media(max-width:1100px){.ws-side{position:static;max-height:none}}",
     ".ws-panel{border:1px solid hsl(var(--border,214 32% 91%));border-radius:12px;background:hsl(var(--card,0 0% 100%));overflow:hidden}",
     ".ws-panel>summary{list-style:none;cursor:pointer;padding:11px 14px;font-weight:600;font-size:14px;display:flex;justify-content:space-between;align-items:center;border-left:3px solid #c9a227}.ws-panel>summary::-webkit-details-marker{display:none}",
     ".ws-panel>summary:after{content:'▾';color:hsl(var(--muted-foreground,215 16% 47%))}.ws-panel:not([open])>summary:after{content:'▸'}",
@@ -290,14 +290,15 @@
       var ex = el("textarea", { class: "ws-ex-in", placeholder: isNews ? "Standfirst: one or two sentences that sum up the story (shown under the headline and in lists)" : "Short summary (shown in page lists and search results)", "aria-label": "Summary", maxlength: "600" }); ex.value = d.excerpt || "";
       var exCount = el("div", { class: "ws-count" });
       var writer = W.Writer({ value: d.content, mode: isNews ? "article" : "page", minHeight: 460, label: isNews ? "Article text" : "Page content", placeholder: isNews ? "Write your story… Tip: type ## and a space for a heading, paste a YouTube link to embed a video." : "Write the page…",
-        extraTools: (W.writerBlocks || []).length ? [(function () {
-          var s = el("select", { class: "ww-sel ws-blocks", title: "Insert an interactive block", "aria-label": "Insert an interactive block" },
-            [el("option", { value: "", text: "＋ Interactive block" })].concat(W.writerBlocks.map(function (b) { return el("option", { value: b.id, text: b.label }); })));
-          s.addEventListener("change", function () { var b = W.writerBlocks.filter(function (x) { return x.id === s.value; })[0]; s.value = ""; if (b && writer) { writer.insertHTML(b.html); touch(); } });
-          return s; })()] : null,
+        extraTools: [(function () {
+          var bt = el("button", { type: "button", class: "ww-sel ws-blocks", title: "Insert an interactive block", "aria-label": "Insert an interactive block", text: "＋ Interactive block" });
+          bt.addEventListener("click", function () {
+            if (W.blockStudio) W.blockStudio.pick(function (h) { if (writer) { writer.insertHTML(h); touch(); } });
+            else { var b = (W.writerBlocks || [])[0]; if (b && writer) { writer.insertHTML(b.html); touch(); } } });
+          return bt; })()],
         onChange: function () { touch(); }, onSave: function () { save(choice()); } });
       var main = el("div", {}, [title, titleCount, ex, exCount, writer.el,
-        !isNews ? el("p", { class: "ws-hint", text: "Tip: “＋ Interactive block” adds live league numbers, a divisions explorer, a club logo wall, season stars, a timeline, an FAQ accordion, value cards or a call to action. Dashed blocks fill in automatically on the website; the others you can edit like normal text." }) : null]);
+        el("p", { class: "ws-hint", text: "Tip: “＋ Interactive block” adds accordions, tabs, cards, timelines, steps, counters, buttons or live league blocks (fixtures, results, table, top scorers, stats). Build your own and save it for later. Double-click a block in the text to change it." })]);
 
       /* side panels */
       function panel(name, open, kids) { var p = el("details", { class: "ws-panel" }, [el("summary", { text: name }), el("div", { class: "ws-pb" }, kids)]); if (open) p.open = true; return p; }
@@ -397,7 +398,8 @@
         }).catch(function (e) { toast(e.message, true); });
       }
       var side = el("div", { class: "ws-side" }, [pubPanel, imgPanel, orgPanel, seoPanel, readPanel, revPanel]);
-      wrap.appendChild(el("div", { class: "ws-grid" }, [main, side]));
+      var wsGrid = el("div", { class: "ws-grid" }, [main, side]); wrap.appendChild(wsGrid);
+      if (W.splitPanes) W.splitPanes(wsGrid, { key: isNews ? "news" : "pages", def: 330, min: 260, max: 640, stack: 1100 });
 
       function counts() { var tl = title.value.length; titleCount.textContent = tl + " characters" + (tl > 90 ? " · long headline" : ""); titleCount.className = "ws-count" + (tl > 90 ? " warn" : "");
         var el2 = ex.value.length; exCount.textContent = el2 + " / 300 characters"; exCount.className = "ws-count" + (el2 > 300 ? " warn" : ""); }

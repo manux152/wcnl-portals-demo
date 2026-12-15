@@ -1120,6 +1120,13 @@
   function editorApi(act, init, q) {
     var s = edStore(), b = bodyOf(init), id = +(q.get("id") || 0), out;
     switch (act) {
+      case "blocks_list": try { out = JSON.parse(localStorage.getItem("wcnl:demoBlocks") || "[]"); } catch (e) { out = []; } return { success: true, data: out };
+      case "blocks_save": case "blocks_delete":
+        var bl; try { bl = JSON.parse(localStorage.getItem("wcnl:demoBlocks") || "[]"); } catch (e) { bl = []; }
+        if (act === "blocks_save") { if (!String(b.name || "").trim()) return { success: false, message: "Give the block a name", _status: 400 }; out = { id: Math.random().toString(16).slice(2, 14), name: String(b.name).slice(0, 60), html: String(b.html || "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, ""), by: "Demo admin", at: new Date().toISOString() }; bl.unshift(out); }
+        else bl = bl.filter(function (x) { return x.id !== b.id; });
+        try { localStorage.setItem("wcnl:demoBlocks", JSON.stringify(bl)); } catch (e) {}
+        return { success: true, data: out };
       case "upload": return /^data:image\//.test(b.image || "") ? { success: true, data: { id: 0, url: b.image } } : { success: false, message: "Only JPG, PNG, WebP or GIF images can be uploaded", _status: 400 };
       case "news_list": return { success: true, data: s.news.slice().sort(function (a, c) { return String(c.published_at || c.created_at) < String(a.published_at || a.created_at) ? -1 : 1; }).map(edNewsRow) };
       case "news_get": out = s.news.filter(function (n) { return n.id === id; })[0]; return out ? { success: true, data: edNewsRow(out) } : { success: false, message: "Article not found", _status: 404 };

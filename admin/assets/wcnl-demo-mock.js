@@ -344,7 +344,7 @@
       balance: r.status === "waived" ? 0 : Math.max(0, r.amount - r.paid), due_date: r.due_date, status: r.status, overdue: r.status !== "paid" && r.status !== "waived" && !!r.due_date && r.due_date < d, note: r.note, source: r.source, created_at: r.created_at }; }
   function paymentsApi(act, init, q) {
     var st = pyStore(), b = bodyOf(init), get = function (id) { return st.rows.filter(function (r) { return r.id === +id; })[0]; };
-    if (act === "meta") return { success: true, data: { teams: teams.map(function (t) { return { id: t.id, name: t.name }; }).sort(function (a, c) { return a.name.localeCompare(c.name); }), settings: st.settings, manage: true, ownTeam: null, curl: true, callback_https: true } };
+    if (act === "meta") return { success: true, data: { teams: teams.map(function (t) { return { id: t.id, name: t.name }; }).sort(function (a, c) { return a.name.localeCompare(c.name); }), settings: st.settings, manage: true, ownTeam: null, curl: true, callback_https: true, online: slPublicGw().map(function (g) { return g.label || ({ mpesa: "M-Pesa", mtn: "MTN Mobile Money", airtel: "Airtel Money", stripe: "Card (Stripe)" })[g.id]; }) } };
     if (act === "list") {
       var s0 = q.get("status") || "", k = q.get("kind") || "", tid = +(q.get("team_id") || 0), qq = (q.get("q") || "").toLowerCase();
       var rows = st.rows.map(pyRow).filter(function (r) { return (s0 === "open" ? (r.status === "unpaid" || r.status === "part") : !s0 || r.status === s0) && (!k || r.kind === k) && (!tid || r.team_id === tid) && (!qq || (r.title + " " + r.team + " " + r.player).toLowerCase().indexOf(qq) >= 0); });
@@ -1229,6 +1229,29 @@
     }
     return { success: true, data: st.links.filter(function (x) { return x.kind === "pay"; }).map(slRow), meta: { settings: st.sec } };
   }
+  // ---- Security (Update 64): demo keeps settings in this browser; nobody is really blocked in the demo
+  function secStore() {
+    var st = null; try { st = JSON.parse(localStorage.getItem("wcnl:demoSec") || "null"); } catch (e) {}
+    if (!st) st = { settings: { screenshots: "allow", shot_scope: "admin", watermark: false, copy_protect: false, vpn_mode: "off", vpn_scope: { admin: true, forms: true, site: false },
+      checks: { headers: true, rdns: true, tor: true, vpn_list: true, datacenter: false }, trust_proxy: "none", lists: {}, block_ips: "", allow_ips: "", login_max: 5, login_lock: 15, idle_minutes: 0,
+      message: "For security, this page cannot be used through a VPN, proxy or Tor. Please turn it off and try again." }, lists: {}, log: [
+      { kind: "vpn_block", ip: "185.220.101.4", login: null, detail: "forms: Tor exit node", created_at: edNow() },
+      { kind: "login_fail", ip: "41.90.64.12", login: "coach.otieno", detail: "", created_at: edNow() },
+      { kind: "vpn_warn", ip: "104.28.42.9", login: null, detail: "main site: Known VPN address", created_at: edNow() }] };
+    return st;
+  }
+  function securityApi(act, init) {
+    var st = secStore(), b = bodyOf(init), save = function () { try { localStorage.setItem("wcnl:demoSec", JSON.stringify(st)); } catch (e) {} };
+    var info = function () { var wk = {}; st.log.forEach(function (l) { wk[l.kind] = (wk[l.kind] || 0) + 1; });
+      return { settings: st.settings, lists: { tor: st.lists.tor || {}, vpn_list: st.lists.vpn_list || {}, datacenter: st.lists.datacenter || {} }, week: wk, me: { ip: "203.0.113.7", flagged: false, reasons: [], allowed: false }, curl: true }; };
+    if (act === "client") return { success: true, data: { screenshots: st.settings.screenshots, shot_scope: st.settings.shot_scope, copy_protect: st.settings.copy_protect, watermark: st.settings.watermark, idle_minutes: st.settings.idle_minutes, vpn: { mode: st.settings.vpn_mode, flagged: false, block_site: false } } };
+    if (act === "get" || act === "test") return { success: true, data: info() };
+    if (act === "save") { for (var k in b) if (k in st.settings) st.settings[k] = b[k]; st.log.unshift({ kind: "settings", ip: "203.0.113.7", login: "demo", detail: "Security settings changed", created_at: edNow() }); save(); return { success: true, message: "Security settings saved", data: info() }; }
+    if (act === "refresh") { var at = edNow(); st.lists = { tor: { count: 1214, at: at }, vpn_list: { count: 11373, at: at }, datacenter: { count: 46016, at: at } }; save(); return { success: true, data: info(), message: "Demo: lists marked as downloaded" }; }
+    if (act === "log") return { success: true, data: st.log };
+    if (act === "unlock") return b.login ? { success: true, message: "Sign-in unlocked for " + b.login } : { success: false, message: "Enter the username", _status: 422 };
+    return { success: false, message: "Unknown action" };
+  }
   function bodyOf(init) { try { return JSON.parse((init && init.body) || "{}"); } catch (e) { return {}; } }
   function teamPortalPublic(q) {
     var t = teams.filter(function (x) { return x.slug === q.get("slug") || x.id === +(q.get("team_id") || 0); })[0];
@@ -1416,7 +1439,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|secure_link|team_join|team_applications|currency|user_photos|ai_settings|assistant_ai|calendar)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|secure_link|team_join|team_applications|currency|user_photos|ai_settings|assistant_ai|calendar|security)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1621,6 +1644,7 @@
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);
       case "portal_admin.php": return portalAdmin(q.get("action") || "teams", init, q);
       case "email_center.php": return emailCenter(act === "list" ? "overview" : act, init);
+      case "security.php": return securityApi(act, init);
       case "settings.php":
         var sv = null; try { sv = JSON.parse(localStorage.getItem("wcnl:demoExtras") || "null"); } catch (e) {}
         return { success: true, data: { league_name: (sv && sv.branding && sv.branding.site_name) || "Western Conference", league_tagline: "Where champions rise", season: "2026", logo_url: DEMO_LOGO, primary_color: "#4169E1", secondary_color: "#FFDF00", colors: [], social_links: [], contact_info: [] } };

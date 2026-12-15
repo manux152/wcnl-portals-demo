@@ -45,12 +45,28 @@
   function render(root) {
     var S = { meta: null, rows: [], totals: {}, f: { status: "open", kind: "", team: "", q: "" } };
     root.innerHTML = "";
+    var intro = el("p", { class: "wa-muted wpy-intro", text: "Registration fees, fines and other charges. Record payments and see who still owes what." });
+    /* Intro written for this league and this device: league currency, the visitor's own currency and time zone, and only the payment methods that are switched on. */
+    function introText() {
+      var W = window.WCNL || {}, c = W.currency ? W.currency() : { code: "KES", symbol: "KSh", name: "Kenyan shilling" };
+      var tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+      var mine = W.visitorCurrency ? W.visitorCurrency() : "", online = (S.meta && S.meta.online) || [];
+      var list = function (a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; };
+      var name = c.name ? c.name + (/s$/.test(c.name) ? "" : "s") : c.code;
+      var t = "Registration fees, fines and other charges are billed in " + name + " (" + c.symbol + ")";
+      t += mine && mine !== c.code && c.rates && c.rates[mine] ? ", with an approximate " + mine + " amount for this device. " : ". ";
+      t += "Record cash and bank payments" + (online.length ? ", or let people pay online with " + list(online) : "") + ", and see who still owes what. ";
+      if (!online.length) t += "No online payment method is switched on yet (Online payments). ";
+      t += "Fines given in Disciplinary are added here automatically." + (tz ? " Dates are shown in your time zone (" + tz.replace(/_/g, " ") + ")." : "");
+      intro.textContent = t;
+    }
+    window.addEventListener("wcnl:currency", function () { if (intro.isConnected) introText(); });
     root.appendChild(el("div", { class: "wpy-top" }, [el("div", {}, [el("h1", { text: "Payments" }),
-      el("p", { class: "wa-muted", text: "Registration fees, fines and other charges in Kenyan shillings. Record cash, M-Pesa and bank payments, and see who still owes what. Fines given in Disciplinary are added here automatically." })])]));
+      intro])]));
     var tiles = el("div", { class: "wpy-tiles" }), bar = el("div", { class: "wpy-bar" }), list = el("div", { class: "wpy-list" }, [el("p", { class: "wa-muted", text: "Loading…" })]);
     root.appendChild(tiles); root.appendChild(bar); root.appendChild(list);
 
-    call("action=meta").then(function (j) { S.meta = j.data; buildBar(); load(); if (/[?&]currency=1/.test(location.search) && window.WCNL && WCNL.openCurrencyEditor) WCNL.openCurrencyEditor(function () { load(); }); }, function (e) { list.innerHTML = ""; list.appendChild(el("p", { class: "wa-status wa-err", text: e.message })); });
+    call("action=meta").then(function (j) { S.meta = j.data; introText(); buildBar(); load(); if (/[?&]currency=1/.test(location.search) && window.WCNL && WCNL.openCurrencyEditor) WCNL.openCurrencyEditor(function () { load(); }); }, function (e) { list.innerHTML = ""; list.appendChild(el("p", { class: "wa-status wa-err", text: e.message })); });
 
     function buildBar() {
       var q = el("input", { type: "search", class: "wpy-in", placeholder: "Search team, player or charge…", "aria-label": "Search payments" });

@@ -860,6 +860,20 @@
     });
     return RG;
   }
+  var RG_TD = {"nav_label":["Menu link","Register"],"kicker":["Small heading above the title","Join the league"],"title":["Page title","Player Registration"],"subtitle":["Subtitle","Join your team for the new season. It takes about three minutes."],"closes_label":["Deadline label","Closes"],"left_label":["Time left label","left"],"fee_label":["Fee label","Registration fee"],"step_team":["Step 1 heading","Your team"],"team_label":["Team question","Team you are registering with"],"team_placeholder":["Team picker placeholder","Choose your team"],"team_search":["Team search box","Search teams"],"step_about":["Step 2 heading","About you"],"first_name":["First name label","First name"],"last_name":["Last name label","Last name"],"dob":["Date of birth label","Date of birth"],"email":["Email label","Email address"],"email_hint":["Email hint","We'll email you when you are accepted."],"phone":["Phone label","Phone"],"guardian_note":["Under-18 note","Players under 18 need a parent or guardian to agree to this registration."],"guardian_name":["Guardian name label","Parent / guardian full name"],"guardian_phone":["Guardian phone label","Parent / guardian phone"],"guardian_consent":["Guardian consent text","I am the parent or guardian and I agree to this player being registered and their photo being shown on the website."],"step_position":["Step 3 heading","Position and shirt number"],"position_label":["Position label","Position"],"number_label":["Shirt number label","Shirt number"],"number_hint":["Shirt number hint (no team yet)","Choose your team to see which numbers are free."],"step_photo":["Step 4 heading","Your photo"],"photo_text":["Photo instructions","Take a clear photo of your face, looking at the camera, on a plain background. It will be shown with your name on the website and team pages."],"photo_take":["Take photo button","Take a photo"],"photo_choose":["Choose photo button","Choose from gallery"],"step_confirm":["Step 5 heading","Confirm"],"consent":["Consent text","My details are correct, and I agree to my name, team, position, number and photo being shown on the website."],"review_note":["Note under the consent","Your registration is checked by the league office before you appear on the website. Your email, phone and date of birth are never shown publicly."],"submit":["Submit button","Submit registration"],"done_title":["Success heading","Registration sent"],"done_text":["Success message","Thank you, {name}. Your registration with {team} has been received."],"done_ref":["Reference label","Your reference"],"done_pay":["Payment step","Pay the registration fee: {fee}."],"done_check":["Next step: checking","The league office checks your details and payment."],"done_accept":["Next step: accepted","When you are accepted, we email you and you appear on your team's page."],"closed_title":["Closed heading","Player registration is closed"],"closed_text":["Closed message","Registration is not open at the moment. Please check back later or contact your team manager."],"deadline_text":["Deadline passed message","The registration deadline has passed. Please contact your team manager or the league office."],"soon_title":["Not open yet heading","Registration opens soon"],"soon_text":["Not open yet message","Come back when registration opens."],"home_button":["Back button","Back to the home page"]};
+  var CUR_LIST = [{"code":"KES","symbol":"KSh","name":"Kenyan shilling"},{"code":"UGX","symbol":"USh","name":"Ugandan shilling"},{"code":"TZS","symbol":"TSh","name":"Tanzanian shilling"},{"code":"RWF","symbol":"FRw","name":"Rwandan franc"},{"code":"BIF","symbol":"FBu","name":"Burundian franc"},{"code":"SSP","symbol":"SSP","name":"South Sudanese pound"},{"code":"ETB","symbol":"Br","name":"Ethiopian birr"},{"code":"SOS","symbol":"Sh.So.","name":"Somali shilling"},{"code":"CDF","symbol":"FC","name":"Congolese franc"},{"code":"SDG","symbol":"SDG","name":"Sudanese pound"},{"code":"ERN","symbol":"Nfk","name":"Eritrean nakfa"},{"code":"DJF","symbol":"Fdj","name":"Djiboutian franc"},{"code":"ZAR","symbol":"R","name":"South African rand"},{"code":"NGN","symbol":"₦","name":"Nigerian naira"},{"code":"GHS","symbol":"GH₵","name":"Ghanaian cedi"},{"code":"ZMW","symbol":"K","name":"Zambian kwacha"},{"code":"MWK","symbol":"MK","name":"Malawian kwacha"},{"code":"MZN","symbol":"MT","name":"Mozambican metical"},{"code":"EGP","symbol":"E£","name":"Egyptian pound"},{"code":"MAD","symbol":"DH","name":"Moroccan dirham"},{"code":"USD","symbol":"$","name":"US dollar"},{"code":"EUR","symbol":"€","name":"Euro"},{"code":"GBP","symbol":"£","name":"British pound"},{"code":"CAD","symbol":"CA$","name":"Canadian dollar"},{"code":"AUD","symbol":"A$","name":"Australian dollar"},{"code":"AED","symbol":"AED","name":"UAE dirham"},{"code":"SAR","symbol":"SAR","name":"Saudi riyal"},{"code":"INR","symbol":"₹","name":"Indian rupee"},{"code":"CNY","symbol":"¥","name":"Chinese yuan"},{"code":"SEK","symbol":"kr","name":"Swedish krona"},{"code":"NOK","symbol":"kr","name":"Norwegian krone"},{"code":"CHF","symbol":"CHF","name":"Swiss franc"}], CUR_KEY = "wcnl:demoCur";
+  function curGet() { var c = null; try { c = JSON.parse(localStorage.getItem(CUR_KEY) || "null"); } catch (e) {}
+    return c || { code: "KES", symbol: "KSh", name: "Kenyan shilling", decimals: 0, show_local: true, rates: { USD: 0.0077, EUR: 0.0071, GBP: 0.0061, UGX: 28.6, TZS: 20.1, RWF: 10.9, CAD: 0.0107, ZAR: 0.14 }, rates_updated: "demo sample rates", rates_source: "" }; }
+  function currencyApi(act, init) {
+    if (!init || init.method !== "POST") return { success: true, data: curGet(), currencies: CUR_LIST };
+    var c = curGet(), b = bodyOf(init);
+    if (act === "fetch_rates") return { success: false, message: "Demo: rates can't be downloaded here. On your live site this button fetches today's rates.", data: c, _status: 502 };
+    var x = CUR_LIST.filter(function (y) { return y.code === b.code; })[0] || CUR_LIST[0], changed = x.code !== c.code;
+    var dec = { UGX: 0, TZS: 0, RWF: 0, BIF: 0, SOS: 0, CDF: 0, DJF: 0, MWK: 0, KES: 0 };
+    var n = { code: x.code, symbol: (b.symbol || x.symbol), name: x.name, decimals: dec[x.code] != null ? dec[x.code] : 2, show_local: !!b.show_local, rates: changed && !b.rates_for_new_code ? {} : (b.rates || {}), rates_updated: changed ? "" : c.rates_updated, rates_source: "" };
+    try { localStorage.setItem(CUR_KEY, JSON.stringify(n)); } catch (e) {}
+    return { success: true, data: n, message: "Saved" };
+  }
   function rgSave() { try { localStorage.setItem(RG_KEY, JSON.stringify(RG)); } catch (e) {} }
   function rgAge(dob) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob || ""); if (!m) return null; var t = new Date(), a = t.getFullYear() - +m[1]; if (t.getMonth() + 1 < +m[2] || (t.getMonth() + 1 === +m[2] && t.getDate() < +m[3])) a--; return a; }
   function rgTs(local) { if (!local) return null; var d = new Date(local.replace("T", " ").replace(/-/g, "/")); return isNaN(d) ? null : Math.floor(d.getTime() / 1000); }
@@ -876,7 +890,8 @@
   function regPublic(act, init, q) {
     var S = rgState(), s = S.settings;
     if (act === "status") return { success: true, data: { open: S.open, reason: S.reason, opens_ts: S.opens_ts, deadline_ts: S.deadline_ts, now_ts: S.now_ts, intro: s.intro, closed_message: s.closed_message, fee: s.fee, min_age: s.min_age,
-      positions: ["Goalkeeper", "Defender", "Midfielder", "Forward"], teams: S.open ? teams.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (t) { return { id: t.id, name: t.name, logo: t.logo || "", full: false }; }) : [] } };
+      positions: s.positions || ["Goalkeeper", "Defender", "Midfielder", "Forward"], show_phone: s.show_phone !== false, phone_required: !!s.phone_required, currency: curGet(),
+      texts: (function () { var o = {}; Object.keys(RG_TD).forEach(function (k) { o[k] = (s.texts || {})[k] || RG_TD[k][1]; }); return o; })(), teams: S.open ? teams.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (t) { return { id: t.id, name: t.name, logo: t.logo || "", full: false }; }) : [] } };
     if (act === "numbers") return { success: true, data: S.open ? rgTaken(+(q.get("team_id") || 0)) : [] };
     if (!S.open) return { success: false, code: "closed", message: "Registration is not open right now.", _status: 403 };
     var b = bodyOf(init), t = teams.filter(function (x) { return x.id === +b.team_id; })[0], a = rgAge(b.dob), errs = {};
@@ -899,15 +914,16 @@
   function regAdmin(act, init, q) {
     var st = rgStore(), S = rgState(), b = bodyOf(init);
     var row = function (r) { var o = JSON.parse(JSON.stringify(r)); o.age = rgAge(r.dob); return o; };
-    if (act === "settings" && (!init || init.method !== "POST")) return { success: true, data: { settings: S.settings, open: S.open, reason: S.reason, can_edit: true, utc_offset: 3 } };
+    if (act === "settings" && (!init || init.method !== "POST")) return { success: true, data: { settings: S.settings, open: S.open, reason: S.reason, can_edit: true, utc_offset: 3, text_defaults: RG_TD, currency: curGet() } };
     if (act === "settings") {
-      st.settings = { enabled: !!b.enabled, opens_at: b.opens_at || "", deadline: b.deadline || "", fee: Math.max(0, +b.fee || 0), min_age: Math.max(0, +b.min_age || 0), max_squad: Math.max(0, +b.max_squad || 0), intro: String(b.intro || ""), closed_message: String(b.closed_message || "") };
+      st.settings = { enabled: !!b.enabled, opens_at: b.opens_at || "", deadline: b.deadline || "", fee: Math.max(0, +b.fee || 0), min_age: Math.max(0, +b.min_age || 0), max_squad: Math.max(0, +b.max_squad || 0), intro: String(b.intro || ""), closed_message: String(b.closed_message || ""),
+        show_phone: b.show_phone !== false, phone_required: !!b.phone_required, positions: (b.positions && b.positions.length ? b.positions : ["Goalkeeper", "Defender", "Midfielder", "Forward"]).slice(0, 8), texts: b.texts || {} };
       rgSave(); try { sessionStorage.removeItem("wcnl:regStatus"); } catch (e) {} S = rgState(); return { success: true, data: { settings: S.settings, open: S.open, reason: S.reason } };
     }
     if (act === "list") {
       var f = q.get("status") || "pending", c = { pending: 0, approved: 0, rejected: 0 };
       st.rows.forEach(function (r) { c[r.status]++; });
-      return { success: true, data: st.rows.filter(function (r) { return f === "all" || r.status === f; }).map(row), meta: { counts: c, open: S.open, reason: S.reason, can_edit: true, own_team: null, mail_on: true } };
+      return { success: true, data: st.rows.filter(function (r) { return f === "all" || r.status === f; }).map(row), meta: { currency: curGet(), counts: c, open: S.open, reason: S.reason, can_edit: true, own_team: null, mail_on: true } };
     }
     var r = st.rows.filter(function (x) { return x.id === +b.id; })[0];
     if (!r) return { success: false, message: "Application not found", _status: 404 };
@@ -1098,7 +1114,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|currency)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1290,6 +1306,7 @@
       case "cards.php": return cardsSummary();
       case "payments.php": return paymentsApi(q.get("action") || "list", init, q);
       case "player_register.php": return regPublic(q.get("action") || (init && init.method === "POST" ? "submit" : "status"), init, q);
+      case "currency.php": return currencyApi(q.get("action") || "", init);
       case "player_registrations.php": return regAdmin(q.get("action") || "list", init, q);
       case "transfers_admin.php": return transfersAdmin(q.get("action") || "list", init, q);
       case "match_events.php": return matchEvents(act === "list" ? "fixtures" : act, init, q);

@@ -19,7 +19,7 @@
     (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
     return n;
   }
-  function ksh(n) { return "KSh " + Math.round(+n || 0).toLocaleString("en-KE"); }
+  function ksh(n) { return window.WCNL && WCNL.money ? WCNL.money(n) : "KSh " + Math.round(+n || 0).toLocaleString("en-KE"); }
   function fdate(d) { if (!d) return ""; var x = new Date(String(d).slice(0, 10) + "T12:00:00"); return isNaN(x) ? d : x.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
   function today() { var t = new Date(); return t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2); }
   var KIND = { registration: "Registration fee", fine: "Fine", other: "Other charge" };
@@ -50,7 +50,7 @@
     var tiles = el("div", { class: "wpy-tiles" }), bar = el("div", { class: "wpy-bar" }), list = el("div", { class: "wpy-list" }, [el("p", { class: "wa-muted", text: "Loading…" })]);
     root.appendChild(tiles); root.appendChild(bar); root.appendChild(list);
 
-    call("action=meta").then(function (j) { S.meta = j.data; buildBar(); load(); }, function (e) { list.innerHTML = ""; list.appendChild(el("p", { class: "wa-status wa-err", text: e.message })); });
+    call("action=meta").then(function (j) { S.meta = j.data; buildBar(); load(); if (/[?&]currency=1/.test(location.search) && window.WCNL && WCNL.openCurrencyEditor) WCNL.openCurrencyEditor(function () { load(); }); }, function (e) { list.innerHTML = ""; list.appendChild(el("p", { class: "wa-status wa-err", text: e.message })); });
 
     function buildBar() {
       var q = el("input", { type: "search", class: "wpy-in", placeholder: "Search team, player or charge…", "aria-label": "Search payments" });
@@ -64,7 +64,7 @@
         el("button", { type: "button", class: "wa-btn wa-primary", text: "+ New charge", onclick: function () { chargeForm(null); } }),
         el("button", { type: "button", class: "wa-btn", text: "Bill registration fees", onclick: billForm }),
         el("button", { type: "button", class: "wa-btn", text: "Export CSV", onclick: exportCsv }),
-        el("button", { type: "button", class: "wa-btn", text: "Payment settings", onclick: settingsForm })] : [el("button", { type: "button", class: "wa-btn", text: "Export CSV", onclick: exportCsv })]);
+        el("button", { type: "button", class: "wa-btn", text: "Payment settings", onclick: settingsForm }), el("button", { type: "button", class: "wa-btn", text: "Currency", onclick: function () { if (window.WCNL && WCNL.openCurrencyEditor) WCNL.openCurrencyEditor(function () { load(); }); } })] : [el("button", { type: "button", class: "wa-btn", text: "Export CSV", onclick: exportCsv })]);
       bar.appendChild(el("div", { class: "wpy-filters" }, [q, st, kd, tm])); bar.appendChild(acts);
     }
     function load() {

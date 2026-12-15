@@ -20,7 +20,7 @@
     (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
     return n;
   }
-  function ksh(n) { return "KSh " + Math.round(+n || 0).toLocaleString("en-KE"); }
+  function ksh(n) { return window.WCNL && WCNL.money ? WCNL.money(n) : "KSh " + Math.round(+n || 0).toLocaleString("en-KE"); }
   function fdate(d) { if (!d) return ""; var x = new Date(String(d).replace(" ", "T")); return isNaN(x) ? d : x.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
   function fdt(d) { if (!d) return ""; var x = new Date(String(d).replace(" ", "T")); return isNaN(x) ? d : x.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
   function toast(t, kind) {
@@ -64,7 +64,21 @@
       var en = el("input", { type: "checkbox" }); en.checked = !!s.enabled;
       var op = el("input", { type: "datetime-local", value: s.opens_at || "" });
       var dl = el("input", { type: "datetime-local", value: s.deadline || "" });
-      var fee = el("input", { type: "number", min: "0", step: "50", value: String(s.fee || 0) });
+      var fee = el("input", { type: "number", min: "0", step: "any", value: String(s.fee || 0) });
+      var cur = d.currency || { code: "KES", symbol: "KSh" };
+      var showPh = el("input", { type: "checkbox" }); showPh.checked = s.show_phone !== false;
+      var reqPh = el("input", { type: "checkbox" }); reqPh.checked = !!s.phone_required;
+      var posIn = el("input", { type: "text", maxlength: "200", value: (s.positions || []).join(", "), placeholder: "Goalkeeper, Defender, Midfielder, Forward" });
+      var TD = d.text_defaults || {}, texts = {}, tbox = el("div", { class: "wrg-texts" });
+      Object.keys(TD).forEach(function (k) {
+        var def = TD[k][1], long = def.length > 70;
+        var i = el(long ? "textarea" : "input", long ? { rows: "2", maxlength: "600", placeholder: def } : { type: "text", maxlength: "600", placeholder: def });
+        i.value = (s.texts || {})[k] || ""; texts[k] = i;
+        var reset = el("button", { type: "button", class: "wrg-reset", text: "Default", title: "Use the default wording", onclick: function () { i.value = ""; } });
+        tbox.appendChild(el("label", { class: "wrg-f wrg-tf" }, [el("span", {}, [TD[k][0], reset]), i]));
+      });
+      var tHead = el("button", { type: "button", class: "wrg-sh wrg-sub", "aria-expanded": "false" }, [el("strong", { text: "Page text" }), el("small", { class: "wa-muted", text: "Every heading, label, button and message on the public page. Empty = default wording." }), el("span", { class: "wrg-car", "aria-hidden": "true", text: "▾" })]);
+      tbox.hidden = true; tHead.addEventListener("click", function () { var o = tbox.hidden; tbox.hidden = !o; tHead.setAttribute("aria-expanded", String(o)); });
       var ma = el("input", { type: "number", min: "0", max: "60", value: String(s.min_age || 0) });
       var mx = el("input", { type: "number", min: "0", max: "200", value: String(s.max_squad || 0) });
       var intro = el("textarea", { rows: "3", maxlength: "1200", placeholder: "e.g. Registration for the 2027 season. Bring your ID to your first match." }); intro.value = s.intro || "";
@@ -74,17 +88,24 @@
       body.appendChild(el("div", { class: "wrg-grid" }, [
         field("Opens (optional)", op, "Leave empty to open straight away."),
         field("Deadline", dl, "After this the page and menu link are hidden. League time (UTC" + (d.utc_offset >= 0 ? "+" : "") + d.utc_offset + ")."),
-        field("Registration fee (KSh)", fee, "0 = free. A fee adds a charge in Payments for each player."),
+        el("label", { class: "wrg-f" }, [el("span", { text: "Registration fee (" + cur.code + ")" }), fee, el("small", {}, ["0 = free. Adds a charge in Payments for each player. Currency: " + cur.symbol + " (" + cur.code + ") ",
+          el("button", { type: "button", class: "wrg-linkbtn", text: "Change currency", onclick: function (e) { e.preventDefault(); if (window.WCNL && WCNL.openCurrencyEditor) WCNL.openCurrencyEditor(function (c) { S.set.currency = c; drawSettings(); setCard.querySelector(".wrg-sb").hidden = false; }); } })])]),
+        field("Positions", posIn, "Comma separated, shown as buttons (up to 8)."),
         field("Minimum age", ma, "0 = no minimum. Under-18s always need a parent or guardian."),
         field("Squad limit per team", mx, "0 = no limit. Counts registered + waiting players.")
       ]));
+      body.appendChild(el("div", { class: "wrg-row" }, [el("label", { class: "wrg-switch" }, [showPh, el("span", {}, [el("strong", { text: "Ask for a phone number" })])]),
+        el("label", { class: "wrg-switch" }, [reqPh, el("span", {}, [el("strong", { text: "Phone number is required" })])])]));
       body.appendChild(field("Message at the top of the page", intro));
       body.appendChild(field("Message when closed", cm));
+      body.appendChild(el("div", { class: "wrg-card wrg-inner" }, [tHead, tbox]));
       body.appendChild(el("p", { class: "wrg-link" }, ["Public page: ", el("a", { href: link, target: "_blank", rel: "noopener", text: link })]));
       var save = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save settings", disabled: !can, onclick: function () {
         if (dl.value && op.value && dl.value <= op.value) { toast("The deadline must be after the opening time", "err"); return; }
         save.disabled = true;
-        call("action=settings", { enabled: en.checked, opens_at: op.value, deadline: dl.value, fee: +fee.value || 0, min_age: +ma.value || 0, max_squad: +mx.value || 0, intro: intro.value, closed_message: cm.value })
+        call("action=settings", { enabled: en.checked, opens_at: op.value, deadline: dl.value, fee: +fee.value || 0, min_age: +ma.value || 0, max_squad: +mx.value || 0, intro: intro.value, closed_message: cm.value,
+          show_phone: showPh.checked, phone_required: showPh.checked && reqPh.checked, positions: posIn.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean),
+          texts: (function () { var o = {}; Object.keys(texts).forEach(function (k) { if (texts[k].value.trim()) o[k] = texts[k].value.trim(); }); return o; })() })
           .then(function (j) { S.set.settings = j.data.settings; S.set.open = j.data.open; S.set.reason = j.data.reason; drawSettings(); toast("Saved. Registration is " + (j.data.open ? "open" : "closed") + ".", "ok"); },
                 function (e) { save.disabled = false; toast(e.message, "err"); });
       } });
@@ -204,6 +225,10 @@
     ".wrg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 16px;margin-bottom:12px}",
     ".wrg-f{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;min-width:0}.wrg-f>span{font-weight:600;font-size:13.5px}.wrg-f small{color:hsl(var(--muted-foreground,215 16% 47%));font-size:12px}",
     ".wa-page .wrg-f input,.wa-page .wrg-f textarea{width:100%;min-width:0}.wrg-f textarea{padding:8px 10px;border:1px solid hsl(var(--border,214 32% 91%));border-radius:8px;background:hsl(var(--background,0 0% 100%));color:inherit;font:inherit}",
+    ".wrg-inner{margin:6px 0 12px;border-radius:10px}.wrg-sub{flex-wrap:wrap}.wrg-sub small{flex-basis:100%;order:3;font-size:12.5px}.wrg-texts{padding:4px 16px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px}.wrg-texts[hidden]{display:none}",
+    ".wrg-tf>span{display:flex;justify-content:space-between;gap:8px;align-items:center}.wrg-reset{background:none;border:0;color:#1d4ed8;font-size:12px;cursor:pointer;padding:0}",
+    ".wrg-linkbtn{background:none;border:0;padding:0;color:#1d4ed8;font-size:12px;cursor:pointer;font-weight:600}html.dark .wrg-linkbtn,html.dark .wrg-reset{color:#93c5fd}",
+    ".wa-page .wrg-f input[type=text]{height:40px;padding:0 10px;border:1px solid hsl(var(--border,214 32% 91%));border-radius:8px;background:hsl(var(--background,0 0% 100%));color:inherit}",
     ".wrg-link{font-size:13px;word-break:break-all}.wrg-link a{color:#1d4ed8}.wrg-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}",
     ".wrg-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}.wrg-tab{display:inline-flex;gap:6px;align-items:center;padding:8px 14px;border-radius:999px;border:1px solid hsl(var(--border,214 32% 91%));background:hsl(var(--card,0 0% 100%));cursor:pointer;font-weight:600;font-size:14px;color:inherit}",
     ".wrg-tab[aria-selected=true]{background:#0a1f44;color:#fff;border-color:#c9a227}.wrg-tn{font-size:12px;padding:1px 7px;border-radius:999px;background:rgba(201,162,39,.2)}",

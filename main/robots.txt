@@ -1,14 +1,19 @@
 User-agent: Googlebot
 Allow: /
+Disallow: /secure-link/
 
 User-agent: Bingbot
 Allow: /
+Disallow: /secure-link/
 
 User-agent: Twitterbot
 Allow: /
+Disallow: /secure-link/
 
 User-agent: facebookexternalhit
 Allow: /
+Disallow: /secure-link/
 
 User-agent: *
 Allow: /
+Disallow: /secure-link/

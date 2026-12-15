@@ -273,7 +273,14 @@
     ["result_published", "Result emails to team staff", "Sends the final score to both teams' managers and coaches once a result is entered."],
     ["player_registered", "Player registration received", "Sent to a player straight after they register on the website, with their reference number."],
     ["player_approved", "Player accepted", "Sent when the league office approves a player in Player Registration."],
-    ["player_rejected", "Player not accepted", "Sent when the league office rejects a registration (includes the reason you type)."]
+    ["player_rejected", "Player not accepted", "Sent when the league office rejects a registration (includes the reason you type)."],
+    ["email_check", "Confirm email address", "Sent to new players and team applicants with a one-time link to confirm their email. Needed before approval."],
+    ["payment_link", "Secure payment link", "Sent after approval (straight away or after 1-3 business days, set in Payments) with a private payment link that works once and stops after the time you choose."],
+    ["payment_received", "Payment received", "Receipt sent when an online or recorded payment clears a charge that had a payment link."],
+    ["team_invite", "Team invitation", "Sent when you invite a team from Team Applications. The link opens a private application form."],
+    ["team_received", "Team application received", "Sent when a team applies to join the league."],
+    ["team_approved", "Team accepted", "Sent when a team is accepted (after payment if there is a team fee)."],
+    ["team_rejected", "Team not accepted", "Sent when a team application is rejected (includes the reason you type)."]
   ];
   function automations(box) {
     var set = state.settings, auto = JSON.parse(JSON.stringify(set.automations || {}));

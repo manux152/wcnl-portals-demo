@@ -72,6 +72,8 @@
     consent: "My details are correct, and I agree to my name, team, position, number and photo being shown on the website.",
     review_note: "Your registration is checked by the league office before you appear on the website. Your email, phone and date of birth are never shown publicly.",
     submit: "Submit registration", done_title: "Registration sent", done_text: "Thank you, {name}. Your registration with {team} has been received.", done_ref: "Your reference",
+    done_verify: "Confirm your email.", done_verify_more: "We have sent you an email with a Confirm button. It works once and only for a few days, so open it soon (check your spam folder too).",
+    done_paylink: "Pay the registration fee ({fee}) from your private link.", done_paylink_more: "When you are accepted, we email you a link that only works for you. Pay with {methods}. The link stops working once you have paid or after 48 hours, so pay soon after you get it.",
     done_pay: "Pay the registration fee: {fee}.", done_check: "The league office checks your details and payment.", done_accept: "When you are accepted, we email you and you appear on your team's page.",
     closed_title: "Player registration is closed", closed_text: "Registration is not open at the moment. Please check back later or contact your team manager.",
     deadline_text: "The registration deadline has passed. Please contact your team manager or the league office.", soon_title: "Registration opens soon",
@@ -400,6 +402,8 @@
       el("p", { text: fill(T("done_text"), { name: r.name, team: r.team }) }),
       el("div", { class: "wpr-ref" }, [el("small", { text: T("done_ref") }), el("b", { text: r.ref })]),
       el("ol", { class: "wpr-next" }, [
+        r.verify_email ? el("li", {}, [el("b", { text: T("done_verify") + " " }), T("done_verify_more")]) : null,
+        p && p.online && p.online.length ? el("li", {}, [el("b", { text: fill(T("done_paylink"), { fee: (W.money ? W.money(p.amount) : p.amount_text) }) + " " }), fill(T("done_paylink_more"), { methods: p.online.join(", ") })]) :
         p ? el("li", {}, [el("b", { text: fill(T("done_pay"), { fee: (W.money ? W.money(p.amount) : p.amount_text) + (W.moneyLocal && W.moneyLocal(p.amount) ? " (" + W.moneyLocal(p.amount) + ")" : "") }) + " " }), p.instructions || "Your team manager or the league office will tell you how to pay.", " Use your reference ", el("b", { text: r.ref }), " when you pay."]) : null,
         el("li", { text: T("done_check") }),
         el("li", { text: T("done_accept") })

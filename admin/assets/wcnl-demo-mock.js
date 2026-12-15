@@ -1041,13 +1041,17 @@
     st.rows.unshift({ id: ++st.seq, ref: ref, player_id: 9100 + st.seq, team_id: t.id, team: t.name, first_name: b.first_name, last_name: b.last_name, name: b.first_name + " " + b.last_name, dob: b.dob, position: b.position, number: +b.number,
       email: b.email, phone: b.phone || "", photo: photo, guardian_name: b.guardian_name || "", guardian_phone: b.guardian_phone || "", status: "pending", note: "", email_status: "Received email: sent (demo)",
       created_at: new Date().toISOString(), reviewed_at: null, reviewed_by: "", payment: s.fee ? { id: 600 + st.seq, amount: s.fee, paid: 0, status: "unpaid" } : null });
-    rgSave();
-    return { success: true, data: { ref: ref, team: t.name, name: b.first_name + " " + b.last_name, payment: s.fee ? { amount: s.fee, instructions: "Demo: pay to Paybill 123456, account = your reference.", reference: ref } : null, email_sent: true } };
+    var em0 = String(b.email || "").trim().toLowerCase();
+    if (st.rows.some(function (x, i) { return i > 0 && x.status !== "rejected" && String(x.email).toLowerCase() === em0; })) { st.rows.shift(); st.seq--; return { success: false, message: "This email address has already been used for a registration. Each player needs their own email.", errors: { email: "This email address has already been used for a registration. Each player needs their own email." }, _status: 422 }; }
+    st.rows[0].email_verified = false; rgSave();
+    var ver = slStore().sec.verify_email; if (ver) { slLink("verify", "player", st.rows[0].id, em0, st.rows[0].name); slSave(); }
+    return { success: true, data: { ref: ref, team: t.name, name: b.first_name + " " + b.last_name, payment: s.fee ? { amount: s.fee, instructions: "Demo: pay to Paybill 123456, account = your reference.", reference: ref, online: slPublicGw().map(function (x) { return x.label; }) } : null, email_sent: true, verify_email: ver } };
   }
   function regAdmin(act, init, q) {
     var st = rgStore(), S = rgState(), b = bodyOf(init);
-    var row = function (r) { var o = JSON.parse(JSON.stringify(r)); o.age = rgAge(r.dob); return o; };
-    if (act === "settings" && (!init || init.method !== "POST")) return { success: true, data: { settings: S.settings, open: S.open, reason: S.reason, can_edit: true, utc_offset: 3, text_defaults: RG_TD, currency: curGet() } };
+    var row = function (r) { var o = JSON.parse(JSON.stringify(r)); o.age = rgAge(r.dob); o.email_verified = r.email_verified != null ? !!r.email_verified : r.id % 2 === 1; o.link = slLatest("pay", "player", r.id); var vl = slLatest("verify", "player", r.id); o.verify_demo_url = !o.email_verified && vl && vl.demo_url || null; return o; };
+    if (act === "settings" && (!init || init.method !== "POST")) return { success: true, data: { settings: S.settings, open: S.open, reason: S.reason, can_edit: true, utc_offset: 3, text_defaults: RG_TD, currency: curGet(), secure: slStore().sec } };
+    if (act === "secure") { var ss = slStore(); ["verify_email", "player_approval", "publish_after_payment"].forEach(function (k) { if (k in b) ss.sec[k] = b[k]; }); slSave(); return { success: true, data: ss.sec, message: "Saved" }; }
     if (act === "settings") {
       st.settings = { enabled: !!b.enabled, opens_at: b.opens_at || "", deadline: b.deadline || "", fee: Math.max(0, +b.fee || 0), min_age: Math.max(0, +b.min_age || 0), max_squad: Math.max(0, +b.max_squad || 0), intro: String(b.intro || ""), closed_message: String(b.closed_message || ""),
         show_phone: b.show_phone !== false, phone_required: !!b.phone_required, positions: (b.positions && b.positions.length ? b.positions : ["Goalkeeper", "Defender", "Midfielder", "Forward"]).slice(0, 8), texts: b.texts || {} };
@@ -1056,16 +1060,180 @@
     if (act === "list") {
       var f = q.get("status") || "pending", c = { pending: 0, approved: 0, rejected: 0 };
       st.rows.forEach(function (r) { c[r.status]++; });
-      return { success: true, data: st.rows.filter(function (r) { return f === "all" || r.status === f; }).map(row), meta: { currency: curGet(), counts: c, open: S.open, reason: S.reason, can_edit: true, own_team: null, mail_on: true } };
+      return { success: true, data: st.rows.filter(function (r) { return f === "all" || r.status === f; }).map(row), meta: { currency: curGet(), counts: c, open: S.open, reason: S.reason, can_edit: true, own_team: null, mail_on: true, secure: slStore().sec } };
     }
     var r = st.rows.filter(function (x) { return x.id === +b.id; })[0];
     if (!r) return { success: false, message: "Application not found", _status: 404 };
     var when = new Date().toISOString(), lbl = function (ok) { return (ok ? "Accepted" : "Not accepted") + " email: sent (demo) (" + new Date().toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + ")"; };
-    if (act === "approve") { if (r.status !== "pending") return { success: false, message: "Already decided", _status: 409 }; r.status = "approved"; r.note = b.note || ""; r.reviewed_at = when; r.reviewed_by = "demo@westcnl.com"; r.email_status = lbl(true); }
+    if (r.email_verified == null) r.email_verified = r.id % 2 === 1;
+    if (act === "approve") { if (r.status !== "pending") return { success: false, message: "Already decided", _status: 409 };
+      if (slStore().sec.verify_email && !r.email_verified && !b.force) return { success: false, code: "not_verified", message: "This player has not confirmed their email yet. Resend the confirmation email, or approve anyway.", _status: 409 };
+      r.note = b.note || ""; r.email_status = lbl(true); var am = slPlayerApprove(r, "demo@westcnl.com"); rgSave(); return { success: true, data: row(r), email: "sent", message: "Approved. " + am }; }
+    else if (act === "resend_verify") { slLink("verify", "player", r.id, r.email, r.name); slSave(); return { success: true, message: "Confirmation email sent" }; }
+    else if (act === "paylink") { if (r.status !== "approved" || !r.payment || r.payment.status === "paid") return { success: false, message: "Nothing to pay for this registration.", _status: 409 }; slLink("pay", "player", r.id, r.email, r.name, { title: "Player registration: " + r.name, amount: r.payment.amount - (r.payment.paid || 0) }); slSave(); return { success: true, data: row(r), message: "New payment link emailed. The old one no longer works." }; }
     else if (act === "reject") { if (r.status === "rejected") return { success: false, message: "Already rejected", _status: 409 }; r.status = "rejected"; r.note = b.note || ""; r.reviewed_at = when; r.reviewed_by = "demo@westcnl.com"; r.email_status = lbl(false); if (r.payment && !r.payment.paid) r.payment.status = "waived"; }
     else if (act === "resend") { r.email_status = lbl(r.status === "approved"); }
     else return { success: false, message: "Unknown action", _status: 400 };
     rgSave(); return { success: true, data: row(r), email: "sent" };
+  }
+
+  /* ---------- Update 63 demo: online payments, private links, team applications (kept in this browser) ---------- */
+  var SL_KEY = "wcnl:demoSecure", SL = null;
+  function slStore() {
+    if (SL) return SL;
+    try { SL = JSON.parse(localStorage.getItem(SL_KEY) || "null"); } catch (e) { SL = null; }
+    if (SL && SL.v === 1) return SL;
+    SL = { v: 1, seq: 0, aseq: 0, links: [], apps: [], verified: {},
+      sec: { verify_email: true, verify_hours: 72, player_approval: "manual", team_approval: "manual", link_delay: "now", link_hours: 48, publish_after_payment: true, team_fee: 20000, team_join_enabled: true, team_join_intro: "We are taking new clubs for the 2027 season. Clubs need a home ground and at least 18 registered players.", invite_days: 14 },
+      gw: { mpesa: { enabled: true, env: "sandbox", currency: "KES", rate: 1, shortcode: "174379", type: "paybill", account: "WCNL", has_consumer_key: true, has_consumer_secret: true, has_passkey: true },
+        mtn: { enabled: true, env: "sandbox", currency: "EUR", rate: 0.0067, target: "sandbox", has_subscription_key: true, has_api_user: true, has_api_key: true },
+        airtel: { enabled: true, env: "sandbox", currency: "UGX", rate: 28.5, country: "UG", has_client_id: true, has_client_secret: true },
+        stripe: { enabled: false, env: "sandbox", currency: "USD", rate: 0.0077, publishable_key: "", has_secret_key: false, has_webhook_secret: false } } };
+    var now = Date.now(), iso = function (ms) { return new Date(ms).toISOString().slice(0, 19).replace("T", " "); };
+    [["Lakeside Rovers", "Kisumu", "Jane Achieng", "secretary@lakesiderovers.example", true, "pending", "public"], ["Hill Stars FC", "Kericho", "Tom Kiprono", "tom@hillstars.example", false, "pending", "invite"], ["Bay United", "Homa Bay", "Mary Atieno", "mary@bayutd.example", true, "approved", "public"]].forEach(function (x, i) {
+      SL.apps.push({ id: ++SL.aseq, ref: "T" + (7310 + i * 211) + "AC", team: x[0], short_name: "", town: x[1], home_ground: x[1] + " Stadium", founded: String(2008 + i * 3), contact_name: x[2], contact_role: "Secretary", email: x[3], phone: "0712 34" + (5000 + i * 77),
+        logo: null, division_pref: i === 2 ? "Division Three" : "", message: i === 0 ? "We have played in the county league for six seasons and would love to join." : "", source: x[6], status: x[5], email_verified: x[4], team_id: null, note: "", created_at: iso(now - (i + 1) * 7.2e6), reviewed_at: x[5] === "approved" ? iso(now - 3.6e6) : null, reviewed_by: x[5] === "approved" ? "demo@westcnl.com" : "",
+        payment: x[5] === "approved" ? { id: 800 + i, amount: 20000, paid: 0, status: "unpaid" } : null });
+    });
+    slLink("pay", "team", 3, "mary@bayutd.example", "Mary Atieno", { title: "Team registration: Bay United", amount: 20000 });
+    return SL;
+  }
+  function slSave() { try { localStorage.setItem(SL_KEY, JSON.stringify(SL)); } catch (e) {} }
+  function slIso(ms) { return new Date(ms).toISOString().slice(0, 19).replace("T", " "); }
+  function slTok() { var a = new Uint8Array(32); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.random() * 256; }); return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function slMain() { var c = window.WNCL_CONFIG || {}; return (c.MAIN_SITE_BASE || (location.origin + (window.__WCNL_BASENAME || ""))).replace(/\/+$/, ""); }
+  function slLink(kind, subject, sid, email, name, pay, extra) {
+    var st = SL; st.links.forEach(function (l) { if (l.kind === kind && l.subject === subject && l.subject_id === sid && (l.status === "sent" || l.status === "scheduled")) l.status = "revoked"; });
+    var hrs = kind === "pay" ? st.sec.link_hours : kind === "verify" ? st.sec.verify_hours : st.sec.invite_days * 24, now = Date.now(), tok = slTok();
+    var l = { id: ++st.seq, kind: kind, subject: subject, subject_id: sid, email: email, name: name, token: tok, status: "sent", send_at: slIso(now), sent_at: slIso(now), expires_at: slIso(now + hrs * 3600e3), used_at: null, opened_at: null, last_error: null,
+      title: pay ? pay.title : "", amount: pay ? pay.amount : null, paid: 0, pay_status: pay ? "unpaid" : null, extra: extra || {} };
+    st.links.unshift(l); return l;
+  }
+  function slUrl(l) { return slMain() + "/secure-link/#" + { verify: "v", pay: "p", invite: "i" }[l.kind] + "=" + l.token; }
+  function slFind(tok, kind) {
+    var l = slStore().links.filter(function (x) { return x.token === String(tok || "").toLowerCase() && x.kind === kind; })[0];
+    if (!l) return [null, "invalid"];
+    if (l.status === "sent" && l.expires_at < slIso(Date.now())) { l.status = "expired"; slSave(); }
+    if (l.status !== "sent") return [l, l.status === "scheduled" ? "invalid" : l.status];
+    l.opened_at = l.opened_at || slIso(Date.now()); slSave(); return [l, "ok"];
+  }
+  function slReason(w) { return { expired: "This link has expired. Contact the league office for a new one.", used: "This link has already been used.", revoked: "This link was replaced by a newer one. Use the latest email from us." }[w] || "This link is not valid."; }
+  function slPublicGw() { var g = slStore().gw, out = []; Object.keys(g).forEach(function (k) { var p = g[k]; if (p.enabled && (k !== "stripe" || p.has_secret_key)) out.push({ id: k, label: { mpesa: "M-Pesa", mtn: "MTN Mobile Money", airtel: "Airtel Money", stripe: "Card (Stripe)" }[k], currency: p.currency, rate: p.rate, needs_phone: k !== "stripe", country: k === "mpesa" ? "KE" : k === "mtn" ? "UG" : p.country, test: p.env !== "live" }); }); return out; }
+  function slRow(l) { var o = {}; for (var k in l) if (k !== "token" && k !== "extra") o[k] = l[k]; o.demo_url = (l.status === "sent") ? slUrl(l) : null; return o; }
+  function slPaid(l, method) {
+    l.status = "used"; l.used_at = slIso(Date.now()); l.paid = l.amount; l.pay_status = "paid";
+    if (l.subject === "team") { var a = SL.apps.filter(function (x) { return x.id === l.subject_id; })[0]; if (a) { a.payment = a.payment || { id: 0, amount: l.amount }; a.payment.paid = l.amount; a.payment.status = "paid"; a.status = "active"; a.team_id = 900 + a.id; } }
+    if (l.subject === "player") { var r = rgStore().rows.filter(function (x) { return x.id === l.subject_id; })[0]; if (r && r.payment) { r.payment.paid = r.payment.amount; r.payment.status = "paid"; rgSave(); } }
+    if (l.subject === "charge") { var c = pyStore().rows.filter(function (x) { return x.id === l.subject_id; })[0]; if (c) { PY.tx.push({ id: ++PY.txSeq, payment_id: c.id, amount: Math.max(0, c.amount - c.paid), method: method, reference: "DEMO" + l.id, paid_on: new Date().toISOString().slice(0, 10), note: "Paid online (demo)", state: "ok", who: "Payer", at: slIso(Date.now()) }); pyRefresh(c); pySave(); } }
+    slSave();
+  }
+  function secureLinkApi(init) {
+    var b = bodyOf(init), st = slStore(), a = b.action;
+    if (a === "verify") {
+      var v = slFind(b.token, "verify");
+      if (v[1] === "used") return { success: true, message: "Your email is already confirmed. Thank you!" };
+      if (v[1] !== "ok") return { success: false, message: v[1] === "expired" ? "This confirmation link has expired. Ask the league office to send a new one." : "This link is not valid any more.", _status: 410 };
+      var l = v[0]; l.status = "used"; l.used_at = slIso(Date.now());
+      var msg = "Thank you, your email is confirmed.";
+      if (l.subject === "team") { var ap = st.apps.filter(function (x) { return x.id === l.subject_id; })[0]; if (ap) { ap.email_verified = true; if (st.sec.team_approval === "auto" && ap.status === "pending") { slTeamApprove(ap, "automatic"); msg += " Your team has been accepted. Check your email for the next step."; } else msg += " The league office will review your application and email you."; } }
+      if (l.subject === "player") { var rr = rgStore().rows.filter(function (x) { return x.id === l.subject_id; })[0]; if (rr) { rr.email_verified = true; rgSave(); if (st.sec.player_approval === "auto" && rr.status === "pending") { slPlayerApprove(rr, "automatic"); msg += " Your registration has been approved. Check your email for the next step."; } else msg += " The league office will review your registration and email you."; } }
+      slSave(); return { success: true, message: msg };
+    }
+    if (a === "invite") { var iv = slFind(b.token, "invite"); if (iv[1] !== "ok") return { success: false, message: slReason(iv[1]), _status: 410 };
+      return { success: true, data: { email: iv[0].email, name: iv[0].name, team: iv[0].extra.invite_team || "", message: iv[0].extra.message || "" } }; }
+    if (a === "stripe_return") { var sl = st.links.filter(function (x) { return x.cs === b.cs; })[0]; if (!sl) return { success: false, message: "Payment cancelled. Use the link in your email to try again.", _status: 400 }; if (sl.pay_status !== "paid") slPaid(sl, "stripe"); return { success: true, data: { state: "ok", title: sl.title } }; }
+    var f = slFind(b.token, "pay"), pl = f[0];
+    if (f[1] !== "ok" && !(a === "pay_status" && f[1] === "used")) return { success: false, code: f[1], message: slReason(f[1]), _status: 410 };
+    if (a === "pay_info") return { success: true, data: { title: pl.title, name: String(pl.name || "").split(" ")[0], reference: "P" + pl.id, amount: pl.amount, amount_text: curFmt(pl.amount), currency: curGet(), expires_at: new Date(pl.expires_at.replace(" ", "T") + "Z").toISOString(), providers: slPublicGw() } };
+    if (a === "pay_start") {
+      var pv = slPublicGw().filter(function (x) { return x.id === b.provider; })[0]; if (!pv) return { success: false, message: "Choose a payment method.", _status: 422 };
+      if (pv.needs_phone && String(b.phone || "").replace(/\D/g, "").length < 9) return { success: false, message: "Enter a valid " + pv.label + " number, for example " + (pv.country === "KE" ? "0712 345 678" : "0772 123 456") + ".", _status: 422 };
+      pl.tx = (pl.tx || 0) + 1; pl.txAt = Date.now(); slSave();
+      if (pv.id === "stripe") { pl.cs = "cs_test_demo" + pl.id + "x" + pl.tx; slSave(); return { success: true, data: { tx: pl.tx, redirect: slMain() + "/secure-link/?cs=" + pl.cs, message: "Opening the secure card payment page…" } }; }
+      return { success: true, data: { tx: pl.tx, redirect: null, message: "Demo: pretend you approved the prompt on your phone. This page will show the payment as received in a few seconds." } };
+    }
+    if (a === "pay_status") { if (pl.pay_status === "paid") return { success: true, data: { state: "ok" } }; if (Date.now() - (pl.txAt || 0) > 5000) { slPaid(pl, "mpesa"); return { success: true, data: { state: "ok" } }; } return { success: true, data: { state: "pending" } }; }
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
+  function curFmt(n) { try { return window.WCNL && WCNL.money ? WCNL.money(n) : (curGet().symbol || "KSh") + " " + Math.round(n).toLocaleString(); } catch (e) { return "KSh " + n; } }
+  function slTeamApprove(ap, who) {
+    var st = slStore(); ap.status = "approved"; ap.reviewed_at = slIso(Date.now()); ap.reviewed_by = who;
+    if (!(st.sec.team_fee > 0)) { ap.status = "active"; ap.team_id = 900 + ap.id; return "Team accepted and added to Teams."; }
+    ap.payment = { id: 800 + ap.id, amount: st.sec.team_fee, paid: 0, status: "unpaid" };
+    slLink("pay", "team", ap.id, ap.email, ap.contact_name, { title: "Team registration: " + ap.team, amount: st.sec.team_fee });
+    return st.sec.link_delay === "now" ? "Approved. Payment link emailed." : "Approved. The payment link will be emailed after " + st.sec.link_delay.charAt(0) + " business day(s).";
+  }
+  function slPlayerApprove(r, who) {
+    r.status = "approved"; r.reviewed_at = new Date().toISOString(); r.reviewed_by = who;
+    if (r.payment && r.payment.status !== "paid" && r.payment.status !== "waived") { slLink("pay", "player", r.id, r.email, r.name, { title: "Player registration: " + r.name, amount: r.payment.amount - (r.payment.paid || 0) }); slSave(); rgSave(); return "Payment link emailed"; }
+    rgSave(); return "Player published";
+  }
+  function slLatest(kind, subject, id) { var l = slStore().links.filter(function (x) { return x.kind === kind && x.subject === subject && x.subject_id === id; })[0]; return l ? slRow(l) : null; }
+  function teamJoinApi(init, q) {
+    var st = slStore(), act = q.get("action") || (init && init.method === "POST" ? "submit" : "status");
+    if (act === "status") return { success: true, data: { open: st.sec.team_join_enabled, fee: st.sec.team_fee, fee_text: st.sec.team_fee ? curFmt(st.sec.team_fee) : "", intro: st.sec.team_join_intro, divisions: ["Premier Division", "Division One", "Division Two", "Division Three"], verify_email: st.sec.verify_email } };
+    var b = bodyOf(init), inv = null;
+    if (b.invite_token) { var iv = slFind(b.invite_token, "invite"); if (iv[1] !== "ok") return { success: false, message: "This invitation link is no longer valid. Contact the league office.", _status: 410 }; inv = iv[0]; }
+    if (!inv && !st.sec.team_join_enabled) return { success: false, code: "closed", message: "Team applications are closed right now.", _status: 403 };
+    var e = {}, em = String(b.email || "").trim().toLowerCase();
+    if (String(b.team_name || "").trim().length < 3) e.team_name = "Enter the team name"; else if (teams.concat(st.apps.filter(function (x) { return x.status !== "rejected"; }).map(function (x) { return { name: x.team }; })).some(function (t) { return t.name.toLowerCase() === String(b.team_name).trim().toLowerCase(); })) e.team_name = "A team with this name is already in the league or has applied";
+    if (String(b.town || "").trim().length < 2) e.town = "Enter the town or area";
+    if (String(b.contact_name || "").trim().length < 3) e.contact_name = "Enter the contact person's full name";
+    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(em)) e.email = "Enter a valid email address"; else if (st.apps.some(function (x) { return x.email.toLowerCase() === em && x.status !== "rejected"; })) e.email = "This email has already been used for a team application. Each team needs its own email address.";
+    if (String(b.phone || "").replace(/\D/g, "").length < 7) e.phone = "Enter a phone number";
+    if (!b.consent) e.consent = "Please confirm the details are correct";
+    var k = Object.keys(e); if (k.length) return { success: false, message: e[k[0]], errors: e, _status: 422 };
+    var ap = { id: ++st.aseq, ref: "T" + Math.random().toString(16).slice(2, 9).toUpperCase(), team: String(b.team_name).trim(), short_name: b.short_name || "", town: b.town, home_ground: b.home_ground || "", founded: b.founded || "", contact_name: b.contact_name, contact_role: b.contact_role || "",
+      email: em, phone: b.phone, logo: b.logo && b.logo.length < 300000 ? b.logo : null, division_pref: b.division_pref || "", message: b.message || "", source: inv ? "invite" : "public", status: "pending", email_verified: !!(inv && inv.email.toLowerCase() === em), team_id: null, note: "", created_at: slIso(Date.now()), reviewed_at: null, reviewed_by: "", payment: null };
+    st.apps.unshift(ap); if (inv) { inv.status = "used"; inv.used_at = slIso(Date.now()); }
+    var next = "review";
+    if (st.sec.verify_email && !ap.email_verified) { slLink("verify", "team", ap.id, em, ap.contact_name); next = "verify"; }
+    else if (st.sec.team_approval === "auto") { slTeamApprove(ap, "automatic"); next = "approved"; }
+    slSave(); return { success: true, data: { ref: ap.ref, team: ap.team, next: next, fee_text: st.sec.team_fee ? curFmt(st.sec.team_fee) : "" } };
+  }
+  function teamAppsApi(init, q) {
+    var st = slStore(), act = q.get("action") || "list", b = bodyOf(init), post = init && init.method === "POST";
+    var row = function (a) { var o = JSON.parse(JSON.stringify(a)); o.link = slLatest("pay", "team", a.id); var vl = slLatest("verify", "team", a.id); o.verify_demo_url = !a.email_verified && vl && vl.demo_url || null; return o; };
+    if (!post && act === "list") { var f = q.get("status") || "pending", c = { pending: 0, approved: 0, active: 0, rejected: 0 }; st.apps.forEach(function (a) { c[a.status]++; });
+      return { success: true, data: st.apps.filter(function (a) { return f === "all" || a.status === f; }).map(row), meta: { counts: c, settings: st.sec, mail_on: true, currency: curGet(), join_url: slMain() + "/join-the-league" } }; }
+    if (!post && act === "invites") return { success: true, data: st.links.filter(function (l) { return l.kind === "invite"; }).map(function (l) { var o = slRow(l); o.team = l.extra.invite_team || ""; return o; }) };
+    if (act === "settings") { ["team_join_enabled", "team_join_intro", "team_fee", "team_approval", "invite_days", "verify_email", "link_delay", "link_hours"].forEach(function (k) { if (k in b) st.sec[k] = b[k]; }); st.sec.team_fee = Math.max(0, +st.sec.team_fee || 0); slSave(); try { sessionStorage.removeItem("wcnl:tj"); } catch (e) {} return { success: true, data: st.sec, message: "Saved" }; }
+    if (act === "invite") { var em = String(b.email || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(em)) return { success: false, message: "Enter a valid email address", _status: 422 };
+      slLink("invite", "invite", em.length * 7919 % 100000, em, b.name || "", null, { invite_team: b.team || "", message: b.message || "" }); slSave(); return { success: true, message: "Invitation emailed to " + em + " (demo: use “Open test link” below)" }; }
+    if (act === "revoke_invite") { var li = st.links.filter(function (l) { return l.id === +b.id && l.kind === "invite"; })[0]; if (!li || li.status !== "sent") return { success: false, message: "This invitation is no longer active", _status: 409 }; li.status = "revoked"; slSave(); return { success: true, message: "Invitation link revoked" }; }
+    var ap = st.apps.filter(function (x) { return x.id === +b.id; })[0]; if (!ap) return { success: false, message: "Application not found", _status: 404 };
+    if (act === "approve") { if (ap.status !== "pending") return { success: false, message: "This application is already " + ap.status + ".", _status: 409 };
+      if (st.sec.verify_email && !ap.email_verified && !b.force) return { success: false, code: "not_verified", message: "The team contact has not confirmed their email yet. Resend the confirmation email, or approve anyway.", _status: 409 };
+      ap.note = b.note || ""; var m = slTeamApprove(ap, "demo@westcnl.com"); slSave(); return { success: true, data: row(ap), message: m }; }
+    if (act === "reject") { ap.status = "rejected"; ap.note = b.note || ""; ap.reviewed_at = slIso(Date.now()); ap.reviewed_by = "demo@westcnl.com"; st.links.forEach(function (l) { if (l.subject === "team" && l.subject_id === ap.id && l.status === "sent") l.status = "revoked"; }); if (ap.payment && ap.payment.status !== "paid") ap.payment.status = "waived"; slSave(); return { success: true, data: row(ap), message: "Rejected. Email: sent (demo)" }; }
+    if (act === "resend_verify") { if (ap.email_verified) return { success: false, message: "This email is already confirmed.", _status: 409 }; slLink("verify", "team", ap.id, ap.email, ap.contact_name); slSave(); return { success: true, message: "Confirmation email sent" }; }
+    if (act === "paylink") { if (ap.status !== "approved") return { success: false, message: "Only approved teams that still owe the fee get a payment link.", _status: 409 }; slLink("pay", "team", ap.id, ap.email, ap.contact_name, { title: "Team registration: " + ap.team, amount: ap.payment ? ap.payment.amount : st.sec.team_fee }); slSave(); return { success: true, data: row(ap), message: "New payment link emailed. The old one no longer works." }; }
+    return { success: false, message: "Unknown action", _status: 400 };
+  }
+  function gatewaysApi(init, act) {
+    var st = slStore(), b = bodyOf(init), post = init && init.method === "POST";
+    if (act === "gateways") {
+      if (post) { var k = b.provider, p = st.gw[k]; if (!p) return { success: false, message: "Unknown provider", _status: 422 };
+        p.enabled = !!b.enabled; p.env = k === "stripe" ? (/^sk_live_/.test(b.secret_key || "") ? "live" : p.env) : (b.env === "live" ? "live" : "sandbox"); if (b.currency) p.currency = String(b.currency).toUpperCase().replace(/[^A-Z]/g, "") || p.currency; if (+b.rate > 0) p.rate = +b.rate;
+        ({ mpesa: ["consumer_key", "consumer_secret", "passkey"], mtn: ["subscription_key", "api_user", "api_key"], airtel: ["client_id", "client_secret"], stripe: ["secret_key", "webhook_secret"] })[k].forEach(function (f) { if (b[f]) p["has_" + f] = true; if (b.clear_keys) p["has_" + f] = false; });
+        if (k === "mpesa") { if (b.shortcode != null) p.shortcode = String(b.shortcode).replace(/\D/g, ""); if (b.type) p.type = b.type; if (b.account != null) p.account = b.account; p.currency = "KES"; }
+        if (k === "mtn" && b.target) p.target = b.target; if (k === "airtel" && b.country) p.country = b.country; if (k === "stripe" && b.publishable_key != null) p.publishable_key = b.publishable_key;
+        if (b.clear_keys) p.enabled = false; slSave();
+        var o = JSON.parse(JSON.stringify(p)); o.label = { mpesa: "M-Pesa", mtn: "MTN Mobile Money", airtel: "Airtel Money", stripe: "Card (Stripe)" }[k]; o.ready = slPublicGw().some(function (x) { return x.id === k; });
+        return { success: true, data: o, message: o.label + " saved (demo: no real keys are stored)" }; }
+      var out = {}; Object.keys(st.gw).forEach(function (k2) { var o2 = JSON.parse(JSON.stringify(st.gw[k2])); o2.label = { mpesa: "M-Pesa", mtn: "MTN Mobile Money", airtel: "Airtel Money", stripe: "Card (Stripe)" }[k2]; o2.ready = slPublicGw().some(function (x) { return x.id === k2; }); out[k2] = o2; });
+      var site = "https://westcnl.com/api";
+      return { success: true, data: { providers: out, callbacks: { mpesa: site + "/payments_mpesa_callback.php?key=demo0key", mtn: site + "/payments_hook.php?p=mtn&key=demo0key", airtel: site + "/payments_hook.php?p=airtel&key=demo0key", stripe: site + "/payments_hook.php?p=stripe" }, links: st.sec, curl: true } };
+    }
+    if (post) {
+      if (b.op === "settings") { if (b.link_delay) st.sec.link_delay = b.link_delay; if (+b.link_hours) st.sec.link_hours = +b.link_hours; slSave(); return { success: true, data: st.sec, message: "Saved" }; }
+      var l = st.links.filter(function (x) { return x.id === +b.id && x.kind === "pay"; })[0]; if (!l) return { success: false, message: "Link not found", _status: 404 };
+      if (b.op === "revoke") { l.status = "revoked"; slSave(); return { success: true, message: "Link revoked. It no longer works." }; }
+      if (b.op === "resend") { if (l.pay_status === "paid") return { success: false, message: "This charge is already settled.", _status: 409 }; slLink("pay", l.subject, l.subject_id, l.email, l.name, { title: l.title, amount: l.amount }, l.extra); slSave(); return { success: true, message: "New link emailed. The old one no longer works." }; }
+      if (b.op === "send_now") { l.status = "sent"; slSave(); return { success: true, message: "Email sent to " + l.email }; }
+      return { success: false, message: "Unknown link action", _status: 400 };
+    }
+    return { success: true, data: st.links.filter(function (x) { return x.kind === "pay"; }).map(slRow), meta: { settings: st.sec } };
   }
   function bodyOf(init) { try { return JSON.parse((init && init.body) || "{}"); } catch (e) { return {}; } }
   function teamPortalPublic(q) {
@@ -1254,7 +1422,7 @@
         admDisc().unshift({ id: ++ADM.nextId, player: b.player, team: dp.team || "", offense: b.offense, description: b.description, sanction: b.sanctionType === "match_ban" ? b.matchBanMatches + " Match Ban" : b.sanctionType === "fine" ? "KSh " + (+b.sanctionValue).toLocaleString() : "Warning",
           status: b.status, remainingMatches: b.sanctionType === "match_ban" ? b.matchBanMatches : null, matchDate: b.matchDate ? new Date(b.matchDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "", issuedBy: b.issuedBy });
         return { success: true, id: ADM.nextId }; }
-      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|currency|user_photos|ai_settings|assistant_ai|calendar)\.php$/.test(file)) return null;
+      if (/^(auth|site_extras|email_center|player_photos|match_events|portal_admin|team_portal|settings|wcnl_editor|fan_vote_admin|fan_vote|photo_albums|transfers_admin|automations|payments|player_registrations|player_register|secure_link|team_join|team_applications|currency|user_photos|ai_settings|assistant_ai|calendar)\.php$/.test(file)) return null;
       return { success: true, data: {}, message: "Saved (demo: changes are not stored)" };
     }
     switch (file) {
@@ -1444,7 +1612,10 @@
       case "automations.php": return automationsApi(q.get("action") || "overview", init);
       case "automations_tick.php": return { success: true, ran: false };
       case "cards.php": return cardsSummary();
-      case "payments.php": return paymentsApi(q.get("action") || "list", init, q);
+      case "payments.php": return /^(gateways|links)$/.test(q.get("action") || "") ? gatewaysApi(init, q.get("action")) : paymentsApi(q.get("action") || "list", init, q);
+      case "secure_link.php": return secureLinkApi(init);
+      case "team_join.php": return teamJoinApi(init, q);
+      case "team_applications.php": return teamAppsApi(init, q);
       case "player_register.php": return regPublic(q.get("action") || (init && init.method === "POST" ? "submit" : "status"), init, q);
       case "currency.php": return currencyApi(q.get("action") || "", init);
       case "user_photos.php": return userPhotos(q.get("action") || "list", init);

@@ -99,6 +99,7 @@
       body.appendChild(field("Message at the top of the page", intro));
       body.appendChild(field("Message when closed", cm));
       body.appendChild(el("div", { class: "wrg-card wrg-inner" }, [tHead, tbox]));
+      body.appendChild(secureBox(d));
       body.appendChild(el("p", { class: "wrg-link" }, ["Public page: ", el("a", { href: link, target: "_blank", rel: "noopener", text: link })]));
       var save = el("button", { type: "button", class: "wa-btn wa-primary", text: "Save settings", disabled: !can, onclick: function () {
         if (dl.value && op.value && dl.value <= op.value) { toast("The deadline must be after the opening time", "err"); return; }
@@ -151,6 +152,35 @@
       if (!rows.length) { list.appendChild(el("div", { class: "wrg-empty" }, [el("strong", { text: S.f.status === "pending" ? "No one is waiting for approval." : "Nothing here yet." }), el("span", { text: "New registrations from the website appear here." })])); return; }
       rows.forEach(function (r) { list.appendChild(card(r)); });
     }
+    // ---- Update 63: email confirmation, approval mode and private payment links
+    function secureBox(d) {
+      var sc = d.secure || {}, can = d.can_edit;
+      var ve = el("input", { type: "checkbox", checked: sc.verify_email !== false, disabled: !can });
+      var mode = el("select", { class: "wrg-in", disabled: !can }, [el("option", { value: "manual", text: "I approve each player" }), el("option", { value: "auto", text: "Approve automatically once the email is confirmed" })]); mode.value = sc.player_approval || "manual";
+      var pub = el("input", { type: "checkbox", checked: sc.publish_after_payment !== false, disabled: !can });
+      var m = el("span", { class: "wa-status" });
+      return el("div", { class: "wrg-card wrg-inner wrg-sec" }, [
+        el("strong", { text: "Sign-up checks and payment" }),
+        el("label", { class: "wrg-switch" }, [ve, el("span", {}, [el("strong", { text: "Players must confirm their email" }), el("small", { text: "They get a one-time link that works for " + (sc.verify_hours || 72) + " hours. Each email can only be used for one registration." })])]),
+        field("Approval", mode, "Automatic approval still checks the shirt number and squad limit. Anything that fails waits for you."),
+        el("label", { class: "wrg-switch" }, [pub, el("span", {}, [el("strong", { text: "Show approved players on the website only after they pay" }), el("small", { text: "When there is a fee, approval emails a private payment link (timing and expiry are in Payments > Payment links)." })])]),
+        can ? el("div", { class: "wrg-row" }, [el("button", { type: "button", class: "wa-btn", text: "Save sign-up checks", onclick: function () {
+          call("action=secure", { verify_email: ve.checked, player_approval: mode.value, publish_after_payment: pub.checked }).then(function (j) { S.set.secure = j.data; if (S.meta) S.meta.secure = j.data; m.textContent = "Saved"; m.className = "wa-status wa-ok"; draw && S.rows && draw(); }, function (e) { m.textContent = e.message; m.className = "wa-status wa-err"; });
+        } }), m]) : null]);
+    }
+    var LINK = { scheduled: "Payment link will be emailed ", sent: "Payment link sent, works until ", used: "Payment link used ", expired: "Payment link expired ", revoked: "Payment link replaced ", failed: "Payment link email failed " };
+    function linkLine(l) {
+      if (!l) return null;
+      var t = LINK[l.status] || ("Payment link: " + l.status + " ");
+      var d = l.status === "scheduled" ? l.send_at : l.status === "sent" ? l.expires_at : l.status === "used" ? l.used_at : l.status === "expired" ? l.expires_at : "";
+      return el("div", { class: "wrg-meta small wrg-lk s-" + l.status }, [t + (d ? fdt(d) : "") + (l.status === "sent" && l.opened_at ? " · opened" : "") + (l.last_error && l.status === "scheduled" ? " · " + l.last_error : ""), l.demo_url ? el("a", { class: "wrg-demo", href: l.demo_url, target: "_blank", rel: "noopener", text: "Open test payment link (demo only)" }) : null]);
+    }
+    function verBadge(r) {
+      var sc = (S.meta && S.meta.secure) || {};
+      if (r.email_verified) return el("span", { class: "wrg-b green", text: "Email confirmed" });
+      if (sc.verify_email === false || r.status !== "pending") return null;
+      return el("span", { class: "wrg-b amber", text: "Email not confirmed" });
+    }
     function payBadge(p) {
       if (!p) return el("span", { class: "wrg-b grey", text: "No fee" });
       if (p.status === "paid") return el("span", { class: "wrg-b green", text: "Paid " + ksh(p.paid) });
@@ -167,20 +197,25 @@
       if (can && r.status === "pending") {
         acts.appendChild(el("button", { type: "button", class: "wa-btn wa-primary", text: "Approve", onclick: function () { decide(r, "approve"); } }));
         acts.appendChild(el("button", { type: "button", class: "wa-btn wrg-rej", text: "Reject", onclick: function () { decide(r, "reject"); } }));
+        if (!r.email_verified && S.meta.secure && S.meta.secure.verify_email !== false) acts.appendChild(el("button", { type: "button", class: "wa-btn", text: "Resend confirmation", onclick: function () {
+          call("action=resend_verify", { id: r.id }).then(function (j) { toast(j.message, "ok"); }, function (e) { toast(e.message, "err"); }); } }));
       } else if (can && r.status !== "pending") {
         acts.appendChild(el("button", { type: "button", class: "wa-btn", text: "Resend email", onclick: function () {
           call("action=resend", { id: r.id }).then(function (j) { replace(r, j.data); toast(j.email === "sent" ? "Email sent" : "Email not sent: " + j.email, j.email === "sent" ? "ok" : "err"); }, function (e) { toast(e.message, "err"); });
         } }));
       }
+      if (can && r.status === "approved" && r.payment && (r.payment.status === "unpaid" || r.payment.status === "part")) acts.appendChild(el("button", { type: "button", class: "wa-btn", text: r.link ? "Send a new payment link" : "Send payment link", onclick: function () {
+        call("action=paylink", { id: r.id }).then(function (j) { replace(r, j.data); toast(j.message, "ok"); }, function (e) { toast(e.message, "err"); }); } }));
       if (r.payment) acts.appendChild(el("a", { class: "wa-btn", href: "/payments", text: "Payments" }));
       return el("article", { class: "wrg-item s-" + r.status }, [
         ph,
         el("div", { class: "wrg-main" }, [
-          el("div", { class: "wrg-h" }, [el("strong", { class: "wrg-name", text: r.name }), el("span", { class: "wrg-b " + st[1], text: st[0] }), payBadge(r.payment)]),
+          el("div", { class: "wrg-h" }, [el("strong", { class: "wrg-name", text: r.name }), el("span", { class: "wrg-b " + st[1], text: st[0] }), verBadge(r), payBadge(r.payment)]),
           el("div", { class: "wrg-meta" }, [el("span", { class: "wrg-team" }, [r.team]), el("span", { text: r.position + " · #" + r.number }), el("span", { text: "Age " + (r.age != null ? r.age : "?") + " (" + fdate(r.dob) + ")" })]),
           el("div", { class: "wrg-meta small" }, [el("a", { href: "mailto:" + r.email, text: r.email }), r.phone ? el("span", { text: r.phone }) : null, el("span", { text: "Ref " + r.ref }), el("span", { text: "Sent " + fdt(r.created_at) })]),
           r.guardian_name ? el("div", { class: "wrg-meta small guard" }, ["Parent / guardian: " + r.guardian_name + (r.guardian_phone ? " · " + r.guardian_phone : "")]) : null,
           r.note ? el("div", { class: "wrg-meta small" }, ["Note: " + r.note]) : null,
+          linkLine(r.link), r.verify_demo_url ? el("div", { class: "wrg-meta small" }, [el("a", { class: "wrg-demo", href: r.verify_demo_url, target: "_blank", rel: "noopener", text: "Open test confirmation link (demo only)" })]) : null,
           r.email_status ? el("div", { class: "wrg-meta small muted" }, [r.email_status]) : null,
           r.reviewed_by ? el("div", { class: "wrg-meta small muted" }, [(r.status === "approved" ? "Approved" : "Reviewed") + " by " + r.reviewed_by + " · " + fdt(r.reviewed_at)]) : null
         ]),
@@ -193,7 +228,8 @@
       var note = el("textarea", { rows: "3", maxlength: "400", placeholder: action === "approve" ? "Optional message in the email, e.g. Welcome! Collect your kit on Saturday." : "Reason (sent to the player), e.g. Already registered with another team." });
       var body = el("div", { class: "wrg-dec" }, [
         el("p", { text: action === "approve" ? r.name + " will be added to " + r.team + " as #" + r.number + " (" + r.position + ") and shown on the website." : r.name + "'s waiting player record will be removed." }),
-        action === "approve" && unpaid ? el("div", { class: "wrg-warn" }, ["The registration fee is not fully paid (" + ksh(r.payment.paid) + " of " + ksh(r.payment.amount) + "). Record the payment in Payments first, or approve anyway."]) : null,
+        action === "approve" && unpaid ? el("div", { class: "wrg-warn" }, ["The registration fee is not paid yet (" + ksh(r.payment.paid) + " of " + ksh(r.payment.amount) + "). Approving emails " + r.name.split(" ")[0] + " a private payment link" + ((S.meta.secure || {}).publish_after_payment !== false ? ", and they appear on the website once it is paid." : ".")]) : null,
+        action === "approve" && !r.email_verified && (S.meta.secure || {}).verify_email !== false ? el("div", { class: "wrg-warn" }, ["This player has not confirmed their email yet."]) : null,
         field(action === "approve" ? "Message to the player (optional)" : "Reason", note)
       ]);
       modal(action === "approve" ? "Approve " + r.name + "?" : "Reject " + r.name + "?", body, function (close) {
@@ -201,10 +237,11 @@
           if (action === "reject" && note.value.trim().length < 3) { toast("Please give a reason", "err"); return; }
           go.disabled = true;
           call("action=" + action, { id: r.id, note: note.value.trim(), force: !!force }).then(function (j) {
-            close(); toast((action === "approve" ? "Approved. " : "Rejected. ") + (j.email === "sent" ? "Email sent." : "Email not sent: " + j.email), j.email === "sent" ? "ok" : "");
+            close(); toast(action === "approve" ? (j.message || "Approved") : "Rejected. " + (j.email === "sent" ? "Email sent." : "Email not sent: " + j.email), action === "approve" || j.email === "sent" ? "ok" : "");
             if (S.f.status === "pending") { S.rows = S.rows.filter(function (x) { return x !== r; }); S.meta.counts.pending--; S.meta.counts[j.data.status]++; drawTabs(); draw(); } else replace(r, j.data);
           }, function (e) {
             go.disabled = false;
+            if (e.code === "not_verified") { close(); modal("Email not confirmed", el("p", { text: e.message }), function (c2) { return [el("button", { type: "button", class: "wa-btn", text: "Cancel", onclick: c2 }), el("button", { type: "button", class: "wa-btn wa-primary", text: "Approve anyway", onclick: function () { c2(); decide(r, "approve", true); } })]; }); return; }
             if (e.code === "number_taken") { close(); modal("Shirt number in use", el("p", { text: e.message }), function (c2) { return [el("button", { type: "button", class: "wa-btn", text: "Cancel", onclick: c2 }), el("button", { type: "button", class: "wa-btn wa-primary", text: "Approve anyway", onclick: function () { c2(); decide(r, "approve", true); } })]; }); return; }
             toast(e.message, "err");
           });
@@ -214,6 +251,7 @@
     }
   }
 
+  var css63 = ".wrg-demo{font-weight:700;color:#a8861c!important}.wrg-sec{display:grid;gap:10px}.wrg-lk.s-sent{color:#92400e}.wrg-lk.s-used{color:#166534}.wrg-lk.s-expired,.wrg-lk.s-failed{color:#b91c1c}html.dark .wrg-lk.s-sent{color:#fcd34d}html.dark .wrg-lk.s-used{color:#86efac}html.dark .wrg-lk.s-expired{color:#fca5a5}";
   var css = [
     ".wrg-top h1{font-size:26px;font-weight:700;margin:0 0 4px}.wrg-top p{margin:0 0 16px;max-width:80ch}",
     ".wrg-card{background:hsl(var(--card,0 0% 100%));border:1px solid hsl(var(--border,214 32% 91%));border-radius:14px;margin-bottom:16px;overflow:hidden}",
@@ -259,13 +297,14 @@
   ].join("\n");
 
   var Comp = null;
+  window.__wcnlRegCss = function () { if (!document.querySelector("style[data-wcnl=admin-reg]")) { var s = document.createElement("style"); s.setAttribute("data-wcnl", "admin-reg"); s.textContent = css + "\n" + css63; document.head.appendChild(s); } };
   window.__wcnlAdminRegPage = function (React, J) {
     if (Comp) return Comp;
     Comp = function WcnlPlayerRegPage() {
       var ref = React.useRef(null);
       React.useEffect(function () {
         if (window.__wcnlAdminBaseCss) window.__wcnlAdminBaseCss();
-        if (!document.querySelector("style[data-wcnl=admin-reg]")) { var s = document.createElement("style"); s.setAttribute("data-wcnl", "admin-reg"); s.textContent = css; document.head.appendChild(s); }
+        window.__wcnlRegCss();
         render(ref.current);
       }, []);
       return J.jsx("div", { ref: ref, className: "wa-page", style: { maxWidth: 1240 } });

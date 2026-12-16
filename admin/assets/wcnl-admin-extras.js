@@ -402,7 +402,7 @@
   }
 
   var REPORTS = {
-    table: { label: "League table (from results)", build: function (o) { return get("fixtures.php?action=list").then(function (fx) { return table(fx.filter(function (f) { return done(f) && inRange(f.date, o.from, o.to) && (!o.division || f.division === o.division); })); }); } },
+    table: { label: "League table", build: function (o) { return get("fixtures.php?action=list").then(function (fx) { return table(fx.filter(function (f) { return done(f) && inRange(f.date, o.from, o.to) && (!o.division || f.division === o.division); })); }); } },
     results: { label: "Results", build: function (o) { return get("fixtures.php?action=list").then(function (fx) { return fx.filter(function (f) { return done(f) && inRange(f.date, o.from, o.to) && (!o.division || f.division === o.division); })
       .sort(function (a, b) { return a.date < b.date ? 1 : -1; })
       .map(function (f) { return { Date: f.date, Home: nm(f.homeTeam), Score: f.homeScore + " - " + f.awayScore, Away: nm(f.awayTeam), Division: f.division || "", Venue: f.venue || "", Referee: f.referee || "" }; }); }); } },
@@ -510,6 +510,13 @@
     setTimeout(function () { if (left > 0) { left = -1; go(); } }, 3000);
   }
 
+  // Season year shown in report titles: the year(s) of the chosen date range, otherwise the current year.
+  function seasonYear(from, to) {
+    var a = from ? +from.slice(0, 4) : 0, b = to ? +to.slice(0, 4) : 0, now = new Date().getFullYear();
+    if (a && b) return a === b ? String(a) : a + "\u2013" + b;
+    return String(a || b || now);
+  }
+
   function render(root) {
     root.innerHTML = "";
     var type = el("select", null, Object.keys(REPORTS).map(function (k) { return el("option", { value: k, text: REPORTS[k].label }); }));
@@ -524,11 +531,12 @@
       var R = REPORTS[type.value];
       Promise.all([R.build({ from: from.value, to: to.value, division: div.value }), brand(), teamLogos()]).then(function (res) {
         var rows = res[0], b = res[1], logos = res[2];
-        last = rows; lastTitle = R.label;
+        var title = R.label + " " + seasonYear(from.value, to.value);
+        last = rows; lastTitle = title;
         var metaLines = [rows.length + " row" + (rows.length === 1 ? "" : "s")];
         if (from.value || to.value) metaLines.push((from.value || "Start") + " to " + (to.value || "today"));
         if (div.value) metaLines.push(div.value);
-        lastHtml = reportMarkup(b, R.label, metaLines, rows, logos);
+        lastHtml = reportMarkup(b, title, metaLines, rows, logos);
         out.innerHTML = lastHtml;
       }).catch(function (e) { out.innerHTML = ""; out.appendChild(el("p", { class: "wa-status wa-err", text: "Couldn't build the report: " + e.message })); });
     }
@@ -539,7 +547,7 @@
         el("button", { type: "button", class: "wa-btn wa-primary", text: "Generate", onclick: run }),
         el("button", { type: "button", class: "wa-btn", text: "Download CSV", onclick: function () {
           if (!last.length) return;
-          var a = el("a", { href: URL.createObjectURL(new Blob(["﻿" + csv(last)], { type: "text/csv;charset=utf-8" })), download: "wcnl-" + type.value + "-" + new Date().toISOString().slice(0, 10) + ".csv" });
+          var a = el("a", { href: URL.createObjectURL(new Blob(["﻿" + csv(last)], { type: "text/csv;charset=utf-8" })), download: "wcnl-" + type.value + "-" + seasonYear(from.value, to.value) + "-" + new Date().toISOString().slice(0, 10) + ".csv" });
           document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
         } }),
         el("button", { type: "button", class: "wa-btn", text: "Print / PDF", onclick: function () { if (lastHtml) printReport(lastTitle, lastHtml); } })

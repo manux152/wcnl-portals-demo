@@ -291,16 +291,54 @@
         el("div", { class: "wap-st" }, [el("b", { text: String(p.appearances || 0) }), el("span", { text: "Appearances" })]),
         el("div", { class: "wap-st" }, [el("b", { text: p.age ? String(p.age) : "–" }), el("span", { text: "Age" })])
       ]),
-      el("dl", { class: "wap-dl" }, [el("dt", { text: "Status" }), el("dd", { text: String(p.status || "–").replace(/^./, function (c) { return c.toUpperCase(); }) }), el("dt", { text: "Nationality" }), el("dd", { text: p.nationality || "–" })])
+      el("dl", { class: "wap-dl" }, [el("dt", { text: "Status" }), el("dd", { text: p.status_label || String(p.status || "–").replace(/^./, function (c) { return c.toUpperCase(); }) }), el("dt", { text: "Shirt number" }), el("dd", { text: p.number != null ? "#" + p.number : "–" }), el("dt", { text: "Joined" }), el("dd", { text: p.source === "website" ? "Signed up on the website" + (p.registration && p.registration.ref ? " (" + p.registration.ref + ")" : "") : "Added by the league office" }), el("dt", { text: "Nationality" }), el("dd", { text: p.nationality || "–" })])
     ]);
     list("player_profile.php?action=list").then(function (ps) {
       var m = ps.filter(function (x) { return String(x.id) === String(p.id); })[0];
       if (m && m.photo) { av.textContent = ""; av.appendChild(el("img", { src: m.photo, alt: "" })); }
     });
-    var acts = [{ label: "Change photo", onClick: function (e, close) { close(); go("/player-photos"); } }];
+    var acts = [{ label: "Edit / move team", onClick: function (e, close) { close(); editPlayer(p); } }, { label: "Change photo", onClick: function (e, close) { close(); go("/player-photos"); } }];
     if (W.playerUrl) acts.push({ label: "Open public profile", primary: true, onClick: function (e, close) { window.open(W.playerUrl(p.id, name), "_blank", "noopener"); close(); } });
     else acts.push({ label: "Close", primary: true });
     modal("Player profile", body, acts);
+  }
+
+  /* ---------- Edit player / move to a team (Update 81) ----------
+     Saves only the fields shown here (goals and appearances are kept). The player shows in that team's coach
+     portal straight away, and on the main website + team portal when the status is Registered or Suspended. */
+  function editPlayer(p) {
+    var box = el("div", { style: "display:grid;gap:14px" }, [loading()]);
+    var orig = { team_id: p.team_id || "", status: p.status || "pending" };
+    modal("Edit player", box, [
+      { label: "Cancel" },
+      { label: "Save changes", primary: true, onClick: function (e, close, btn) {
+        var f = function (n) { var x = box.querySelector("[name=" + n + "]"); return x ? x.value.trim() : ""; };
+        if (!f("first") || !f("last")) return showErr(box, "Enter the player's first and last name.");
+        if (!f("position")) return showErr(box, "Choose the player's position.");
+        var num = f("number");
+        if (num !== "" && !(+num >= 0 && +num <= 99)) return showErr(box, "Shirt number must be between 0 and 99.");
+        var d = { id: p.id, first_name: f("first"), last_name: f("last"), team_id: f("team") ? +f("team") : null, position: f("position"), number: num === "" ? null : +num, status: f("status") };
+        busy(btn, true);
+        call("players.php", d, "PUT").then(function (j) {
+          close(); refresh();
+          var tn = box.__teams.filter(function (t) { return String(t.id) === String(d.team_id); })[0];
+          var moved = String(d.team_id || "") !== String(orig.team_id || "");
+          toast(d.first_name + " " + d.last_name + " saved" + (moved ? (tn ? ". Now in " + teamName(tn) + "'s squad and coach portal" : ". Now unassigned") : ""));
+        }).catch(function (err) { busy(btn, false); showErr(box, "Couldn't save. " + err.message); });
+      } }
+    ]);
+    list("teams.php?action=list").then(function (teams) {
+      box.__teams = teams; box.innerHTML = "";
+      var pos = ["Goalkeeper", "Defender", "Midfielder", "Striker"]; if (p.position && pos.indexOf(p.position) < 0) pos.push(p.position);
+      box.appendChild(el("div", { class: "wap-g2" }, [field("First name", el("input", { name: "first", value: p.first_name || "", autocomplete: "off" }), { req: 1 }), field("Last name", el("input", { name: "last", value: p.last_name || "", autocomplete: "off" }), { req: 1 })]));
+      var tsel = select("team", teams.slice().sort(function (a, b) { return teamName(a).localeCompare(teamName(b)); }).map(function (t) { return { value: t.id, label: teamName(t) }; }), "Unassigned", p.team_id);
+      box.appendChild(el("div", { class: "wap-g2" }, [field("Team", tsel, { hint: "The player shows in this team's coach portal straight away." }), field("Position", select("position", pos, "Choose…", p.position), { req: 1 })]));
+      box.appendChild(el("div", { class: "wap-g2" }, [
+        field("Shirt number", el("input", { name: "number", type: "number", min: "0", max: "99", value: p.number != null ? p.number : "" })),
+        field("Status", select("status", [{ value: "registered", label: "Registered (shown on the website)" }, { value: "pending", label: "Awaiting approval" }, { value: "suspended", label: "Suspended" }, { value: "inactive", label: "Inactive (left the team)" }], null, p.status || "pending"))
+      ]));
+      box.appendChild(el("p", { style: "margin:0;font-size:13px;color:#64748b;line-height:1.5", text: "Coach portal: everyone in the team is listed (Awaiting approval and Inactive are marked). Main website and team portal: Registered and Suspended players. For a move between clubs with a fee or loan, use the Transfers Desk instead." }));
+    });
   }
 
   /* ---------- CSV export ---------- */

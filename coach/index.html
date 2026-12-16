@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script>(function(){var q=new URLSearchParams(location.search),r=q.get("r");if(r){history.replaceState(null,"","/wcnl-portals-demo/coach"+(r.charAt(0)=="/"?r:"/"+r));}})();window.__WCNL_BASENAME="/wcnl-portals-demo/coach";window.WNCL_CONFIG=window.WNCL_CONFIG||{};window.WNCL_CONFIG.MAIN_SITE_BASE=location.origin+"/wcnl-portals-demo/main";window.WNCL_CONFIG.TEAM_PORTAL_BASE=location.origin+"/wcnl-portals-demo/team";</script>
+    <script src="/wcnl-portals-demo/coach/assets/wcnl-demo-mock.js"></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Coach Portal | Western Conference</title>
+    <meta name="description" content="Western Conference coach portal: squad, training, tactics and fixtures." />
+    <meta name="author" content="Western Conference" />
+    <script src="/wcnl-portals-demo/coach/assets/wcnl-theme.js?v=20261214a"></script><script id="wcnl-auth-fetch">/* Security hardening (2026-12-16): send the sign-in token with every call to this site's /api/ (some older screens didn't), and go back to the sign-in page when the session has expired. */
+(function () {
+  var F = window.fetch, TK = "coach_auth_token", UK = "coach_user";
+  if (!F || window.__wcnlAuthFetch) return; window.__wcnlAuthFetch = 1;
+  function tok() { try { return localStorage.getItem(TK) || ""; } catch (e) { return ""; } }
+  function out() {
+    if (window.__wcnlSignedOut) return; window.__wcnlSignedOut = 1;
+    try { localStorage.removeItem(TK); localStorage.removeItem(UK); } catch (e) {}
+    if (!/\/login/.test(location.pathname)) location.href = "/wcnl-portals-demo/coach/login?expired=1";
+  }
+  window.fetch = function (input, init) {
+    try {
+      var url = typeof input === "string" ? input : (input && input.url) || String(input || "");
+      var u = new URL(url, location.href), t = tok();
+      if (u.origin === location.origin && /\/api\/auth\.php$/.test(u.pathname) && /change-password/.test(u.search)) {
+        return F.apply(this, arguments).then(function (r) {
+          if (r.ok) r.clone().json().then(function (j) { if (j && j.token) try { localStorage.setItem(TK, j.token); } catch (e) {} }, function () {});
+          return r;
+        });
+      }
+      if (u.origin === location.origin && /^\/api\//.test(u.pathname) && !/\/auth\.php$/.test(u.pathname)) {
+        if (t) {
+          init = init || {};
+          var h = new Headers(init.headers || (typeof input !== "string" && input && input.headers) || {});
+          if (!h.has("Authorization")) { h.set("Authorization", "Bearer " + t); init = Object.assign({}, init, { headers: h }); }
+        }
+        return F.call(this, input, init).then(function (r) {
+          if (r.status === 401 && t) r.clone().json().then(function (j) { if (j && j.auth === "login") out(); }, function () {});
+          return r;
+        });
+      }
+    } catch (e) {}
+    return F.apply(this, arguments);
+  };
+})();
+</script>
+    <style id="wcnl-no-underline">/* WCNL: links are never underlined (person's request 2026-12-13) */a,a:hover,a:focus,a:active,a:visited,a *,a:hover *,.underline,[class*="underline"],[class*="underline"]:hover,.wcnl-player-link:hover,.wcnl-player-link:focus-visible{text-decoration:none!important}</style>
+
+    <meta property="og:title" content="Coach Portal | Western Conference" />
+    <meta property="og:description" content="Western Conference coach portal." />
+    <meta property="og:type" content="website" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <script src="/wcnl-portals-demo/coach/assets/wcnl-coach-shell.js?v=20261216b"></script><script defer src="/wcnl-portals-demo/coach/assets/wcnl-coach-pages.js?v=20261216a"></script><script defer src="/wcnl-portals-demo/coach/assets/wcnl-coach-navgroups.js?v=20261216b"></script><script src="/wcnl-portals-demo/coach/assets/wcnl-signin.js?v=20261216a" data-portal="coach"></script><script type="module" crossorigin src="/wcnl-portals-demo/coach/assets/index-ZMMRdfSb-w1216b.js"></script>
+    <link rel="modulepreload" crossorigin href="/wcnl-portals-demo/coach/assets/vendor--0RGCJ5T.js">
+    <link rel="modulepreload" crossorigin href="/wcnl-portals-demo/coach/assets/radix-B9wSASDu.js">
+    <link rel="modulepreload" crossorigin href="/wcnl-portals-demo/coach/assets/router-Dedz5fSb.js">
+    <link rel="stylesheet" crossorigin href="/wcnl-portals-demo/coach/assets/index-DQeTOLja.css">
+  <style id="wcnl-dvh">:root{--wvh:1vh}@supports (height:100dvh){:root{--wvh:1dvh}html .h-screen{height:100dvh}html .max-h-screen{max-height:100dvh}html .max-h-\[80vh\]{max-height:80dvh}html .max-h-\[85vh\]{max-height:85dvh}html .max-h-\[90vh\]{max-height:90dvh}html .h-\[calc\(100vh-11rem\)\]{height:calc(100dvh - 11rem)}}html aside.fixed.h-screen{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}html aside.fixed.h-screen>nav{flex:1 0 auto;min-height:0}html [role=dialog].fixed{max-height:calc(var(--wvh,1vh)*100);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}html nav.absolute.top-full{max-height:calc(var(--wvh,1vh)*100 - 72px);overflow-y:auto;overscroll-behavior:contain}@media (min-width:1024px){html aside.fixed.h-screen>nav{flex:1 1 auto}}</style></head>
+
+  <body>
+    <div id="root"></div>
+    <script src="/wcnl-portals-demo/coach/assets/wcnl-media-editor.js?v=20261215d"></script>
+    <script src="/wcnl-portals-demo/coach/assets/wcnl-suggest.js?v=20261214a"></script>
+
+  </body>
+</html>

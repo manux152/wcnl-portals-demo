@@ -1560,6 +1560,7 @@
       .map(admComp);
   }
   function admPlayers() {
+    return sqAll().map(function (p) { var c = {}; for (var k in p) c[k] = p[k]; c.position = p.position === "Forward" ? "Striker" : p.position; return c; });
     return players.map(function (p, i) { return { id: p.id, first_name: p.first_name, last_name: p.last_name, name: p.name, team_id: p.team_id, team_name: p.team, position: p.position === "Forward" ? "Striker" : p.position,
       age: p.age, nationality: "Kenyan", status: i % 11 === 5 ? "pending" : i % 29 === 7 ? "suspended" : "registered", goals: p.goals, appearances: 6 + (p.id % 5) }; }).concat(ADM.players);
   }
@@ -1600,6 +1601,7 @@
   function admin(file, q, act, id, init) {
     var m = (init && init.method) || "GET", b = bodyOf(init);
     if (m !== "GET") {
+      if (file === "players.php" && (m === "POST" || m === "PUT")) return sqWrite(m, b);
       if (file === "players.php" && m === "POST") { var tt = teams.filter(function (t) { return t.name === b.team; })[0], nm = String(b.name || "").split(" ");
         ADM.players.unshift({ id: ++ADM.nextId, first_name: nm[0], last_name: nm.slice(1).join(" "), name: b.name, team_id: tt ? tt.id : null, team_name: tt ? tt.name : "Unassigned", position: b.position, age: b.age, nationality: b.nationality, status: b.status || "pending", goals: 0, appearances: 0 });
         return { success: true, id: ADM.nextId, message: "Player registered (demo: kept until you reload)" }; }
@@ -1676,9 +1678,96 @@
     }
     return null;
   }
+
+  /* ---- Update 81: one squad list for every portal. Admin adds/edits and website sign-ups are kept in this browser
+     (localStorage), so the admin, main, team and coach demos all show the same players. ---- */
+  var SQ_KEY = "wcnl:demoSquad", SQ_LBL = { registered: "Registered", pending: "Awaiting approval", suspended: "Suspended", injured: "Injured", inactive: "Inactive" };
+  function sqStore() { try { var v = JSON.parse(localStorage.getItem(SQ_KEY) || "null"); if (v && v.added) return v; } catch (e) {} return { added: [], edits: {}, next: 9500 }; }
+  function sqSave(st) { try { localStorage.setItem(SQ_KEY, JSON.stringify(st)); } catch (e) {} }
+  function sqAll() {
+    var st = sqStore(), out = [];
+    players.forEach(function (p, i) {
+      out.push({ id: p.id, first_name: p.first_name, last_name: p.last_name, name: p.name, team_id: p.team_id, position: p.position === "Forward" ? "Striker" : p.position, number: p.number != null ? p.number : null,
+        age: p.age, goals: p.goals || 0, assists: p.assists || 0, appearances: 6 + (p.id % 5), photo_url: p.photo || "", status: i % 11 === 5 ? "pending" : i % 29 === 7 ? "suspended" : "registered",
+        source: "league", joined_at: i % 11 === 5 ? new Date(Date.now() - (2 + i % 9) * 864e5).toISOString() : null, nationality: "Kenyan" });
+    });
+    st.added.forEach(function (a) { var c = {}; for (var k in a) c[k] = a[k]; out.push(c); });
+    try { rgStore().rows.forEach(function (r) { if (r.status === "rejected") return;
+      out.push({ id: r.player_id, first_name: r.first_name, last_name: r.last_name, name: r.name, team_id: r.team_id, position: r.position === "Forward" ? "Striker" : r.position, number: r.number || null,
+        age: rgAge(r.dob), goals: 0, assists: 0, appearances: 0, photo_url: r.photo || "", status: r.status === "approved" ? "registered" : "pending", source: "website", joined_at: r.created_at, email: r.email,
+        date_of_birth: r.dob, phone_number: r.phone || "", registration: { ref: r.ref, state: r.status, email: r.email, email_confirmed: !!r.email_verified, submitted_at: r.created_at, fee: r.payment ? r.payment.status : "none" } }); }); } catch (e) {}
+    out.forEach(function (p) {
+      var e = st.edits[p.id]; if (e) for (var k in e) p[k] = e[k];
+      var t = teams.filter(function (x) { return x.id === p.team_id; })[0];
+      p.team_name = t ? t.name : "Unassigned"; p.status_label = SQ_LBL[p.status] || p.status; p.public = ["registered", "suspended", "injured"].indexOf(p.status) >= 0;
+      p.jersey_number = p.number; p.yellow_cards = p.yellow_cards || 0; p.red_cards = p.red_cards || 0; if (!p.registration) p.registration = null; if (!p.source) p.source = "league";
+    });
+    return out;
+  }
+  function sqTeam(tid, scope) { return sqAll().filter(function (p) { return p.team_id === tid && (scope === "staff" ? true : p.public); })
+    .sort(function (a, b) { var L = function (x) { x = String(x || "").toLowerCase(); return x.indexOf("goal") >= 0 ? 0 : x.indexOf("def") >= 0 ? 1 : x.indexOf("mid") >= 0 ? 2 : 3; }; return L(a.position) - L(b.position) || (a.number || 99) - (b.number || 99) || String(a.last_name).localeCompare(b.last_name); }); }
+  function sqPublicRow(p) { var src = players.filter(function (x) { return x.id === p.id; })[0], c = {}; if (src) for (var k in src) c[k] = src[k];
+    c.id = p.id; c.first_name = p.first_name; c.last_name = p.last_name; c.name = p.name; c.team_id = p.team_id; c.team = c.team_name = c.teamName = p.team_name; c.position = p.position;
+    c.number = c.jersey_number = p.number; c.age = p.age; c.goals = p.goals; c.assists = p.assists; c.appearances = p.appearances; c.photo = c.photo || p.photo_url; c.photo_url = p.photo_url; c.status = p.status; c.status_label = p.status_label; return c; }
+  function sqWrite(m, b) {
+    var st = sqStore(), d = {};
+    if (b.first_name != null || b.name != null) { var nm = b.first_name != null ? [b.first_name, b.last_name || ""] : String(b.name).trim().split(" "); d.first_name = nm[0]; d.last_name = nm.slice(1).join(" "); d.name = (d.first_name + " " + d.last_name).trim(); }
+    if ("team_id" in b) d.team_id = b.team_id ? +b.team_id : null;
+    else if ("team" in b) { var tt = teams.filter(function (t) { return t.name === b.team; })[0]; d.team_id = tt ? tt.id : null; }
+    ["position", "status", "age", "nationality"].forEach(function (k) { if (k in b) d[k] = b[k]; });
+    if ("number" in b || "jersey_number" in b) { var nv = "number" in b ? b.number : b.jersey_number; d.number = nv === "" || nv == null ? null : +nv; }
+    if (m === "POST") { d.id = ++st.next; d.status = d.status || "pending"; d.goals = 0; d.assists = 0; d.appearances = 0; d.source = "league"; d.joined_at = new Date().toISOString(); if (d.number === undefined) d.number = null; st.added.push(d); }
+    else { var id = +b.id, a = st.added.filter(function (x) { return x.id === id; })[0]; if (a) { for (var k in d) a[k] = d[k]; } else { st.edits[id] = st.edits[id] || {}; for (var k2 in d) st.edits[id][k2] = d[k2]; } d.id = id; }
+    sqSave(st);
+    var row = sqAll().filter(function (x) { return x.id === d.id; })[0];
+    return { success: true, id: d.id, data: row, message: "Saved (demo: kept in this browser)" };
+  }
+  /* coach portal demo (Rapudo Saints) */
+  function coachFx(tid) {
+    return fixtures.filter(function (f) { return f.home_team_id === tid || f.away_team_id === tid; }).map(function (f) { var home = f.home_team_id === tid;
+      return { id: f.id, home_team_id: f.home_team_id, away_team_id: f.away_team_id, home_team_name: f.home_team_name, away_team_name: f.away_team_name, match_date: f.date, match_time: (f.time || "15:00") + ":00",
+        venue_id: null, venue_name: f.venue_name || f.venue, competition_id: f.competition_id || null, competition_name: f.competition_name || f.division, status: f.status, home_score: f.homeScore, away_score: f.awayScore, is_home: home,
+        opponent_name: home ? f.away_team_name : f.home_team_name }; }).sort(function (a, b) { return a.match_date < b.match_date ? -1 : 1; });
+  }
+  function coachApi(file, q, act, init) {
+    var me = { id: 50, username: "coach", email: "coach@example.com", full_name: "Coach Otieno", role: "coach", role_label: "Coach", allowed_sections: [], team_id: teams[0].id, team_name: teams[0].name, home_venue_id: null };
+    var tid = me.team_id, m = (init && init.method) || "GET";
+    switch (file) {
+      case "auth.php": return act === "login" ? { success: true, message: "Login successful", token: "ZGVtbw==", user: me } : { success: true, user: me, data: me, valid: true };
+      case "coach_access.php": return { success: true, data: { full_name: me.full_name, role_label: "Coach", team_id: tid, team_name: me.team_name, pages: ["dashboard", "match-prep", "fixtures", "squad", "tactics", "analytics", "ai-assistant", "training", "communications", "media"], admin_links: [], admin_base: location.origin + "/wcnl-portals-demo/admin", ai: { on: false, mode: "off", message: "AI is switched off in this demo." } } };
+      case "squad.php":
+        var all = sqTeam(tid, "staff"), n = { total: all.length, registered: 0, pending: 0, suspended: 0, injured: 0, inactive: 0, public: 0 };
+        all.forEach(function (p) { if (n[p.status] != null) n[p.status]++; if (p.public) n.public++; });
+        if (act === "get") return { success: true, data: all.filter(function (p) { return p.id === +q.get("id"); })[0] };
+        return { success: true, data: all, meta: { counts: n, team: { id: tid, name: me.team_name }, updated: new Date().toISOString() } };
+      case "fixtures.php":
+        var fl = coachFx(tid), today = new Date().toISOString().slice(0, 10), ty = q.get("type") || "all";
+        if (ty === "upcoming") fl = fl.filter(function (f) { return f.match_date >= today && f.status !== "completed"; });
+        if (ty === "past") fl = fl.filter(function (f) { return f.match_date < today || f.status === "completed"; }).reverse();
+        if (act === "get") return { success: true, data: coachFx(tid).filter(function (f) { return f.id === +q.get("id"); })[0] };
+        return { success: true, data: fl };
+      case "dashboard.php":
+        var sq = sqTeam(tid, "staff"), cnt = function (s) { return sq.filter(function (p) { return p.status === s; }).length; }, inSq = cnt("registered") + cnt("suspended") + cnt("injured");
+        var cf = coachFx(tid), done = cf.filter(function (f) { return f.status === "completed" && f.home_score != null; }), gfor = 0, gag = 0;
+        done.forEach(function (f) { gfor += +(f.is_home ? f.home_score : f.away_score); gag += +(f.is_home ? f.away_score : f.home_score); });
+        var td = new Date().toISOString().slice(0, 10), up = cf.filter(function (f) { return f.match_date >= td && f.status !== "completed"; }), nx = up[0];
+        var nm = null; if (nx) { var dt = new Date(nx.match_date + "T" + nx.match_time), df = Math.max(0, dt - Date.now());
+          nm = { id: nx.id, opponent: nx.opponent_name, is_home: nx.is_home, venue: nx.venue_name, competition: nx.competition_name, date: nx.match_date, time: String(nx.match_time).slice(0, 5),
+            days_until: Math.floor(df / 864e5), hours_until: Math.floor(df / 36e5) % 24, minutes_until: Math.floor(df / 6e4) % 60 }; }
+        return { success: true, data: { team: { id: tid, name: me.team_name, manager_name: teams[0].manager || "", logo_url: teams[0].logo || null }, next_match: nm,
+          metrics: { total_players: inSq, registered_players: inSq, available_players: cnt("registered"), injured_players: cnt("injured"), suspended_players: cnt("suspended"), pending_players: cnt("pending"), inactive_players: cnt("inactive"),
+            availability_percentage: inSq ? Math.round(cnt("registered") * 100 / inSq) : 0, upcoming_fixtures: up.length, goals_for: gfor, goals_against: gag },
+          recent_fixtures: done.slice(-5).reverse().map(function (f) { var a = +(f.is_home ? f.home_score : f.away_score), b2 = +(f.is_home ? f.away_score : f.home_score);
+            return { id: f.id, opponent: f.opponent_name, score: a + " - " + b2, result: a > b2 ? "W" : a === b2 ? "D" : "L", competition: f.competition_name, date: new Date(f.match_date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) }; }) } };
+      case "training.php": case "tactics.php": case "media.php": return m === "GET" ? { success: true, data: [] } : { success: false, message: "Demo: changes are not saved", _status: 400 };
+      case "account_security.php": return { success: true, data: { email: me.email, email_verified: true, totp: false, policy: { totp: "off" } } };
+    }
+    return null;
+  }
   function route(url, init) {
     var u = new URL(url, location.href), file = u.pathname.split("/").pop(), q = u.searchParams, act = q.get("action") || "list";
     var slug = q.get("slug"), id = +(q.get("id") || 0);
+    if (/\/coach(\/|$)/.test(location.pathname)) { var cm = coachApi(file, q, act, init); if (cm) return cm; }
     if (/\/admin(\/|$)/.test(location.pathname)) { var am = admin(file, q, act, id, init); if (am) return am; }
     switch (file) {
       case "auth.php":
@@ -1691,7 +1780,7 @@
       case "teams.php":
         var one = slug ? teams.filter(function (t) { return t.slug === slug; })[0] : id ? teams.filter(function (t) { return t.id === id; })[0] : null;
         if (slug || id) { one = one || teams[0]; var c1 = {}; for (var k1 in one) c1[k1] = one[k1];
-          c1.players = players.filter(function (p) { return p.team_id === one.id; });
+          c1.players = sqTeam(one.id, "public").map(sqPublicRow);
           c1.recentFixtures = fixtures.filter(function (f) { return f.home_team_id === one.id || f.away_team_id === one.id; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })
             .filter(function (f) { return f.status === "completed"; }).slice(0, 5).map(function (f) { return { id: f.id, home_team_id: f.home_team_id, away_team_id: f.away_team_id, home_team_name: f.home_team_name, away_team_name: f.away_team_name,
               fixture_date: f.date + "T" + f.time + ":00", fixture_time: f.time + ":00", home_score: f.homeScore, away_score: f.awayScore, status: f.status, venue: f.venue, division: f.division }; });
@@ -1712,7 +1801,7 @@
       case "players.php":
         if (q.get("type") === "top_assists") return { success: true, data: players.slice().sort(function (a, b) { return b.assists - a.assists; }).slice(0, +(q.get("limit") || 10)).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, teamLogo: "", position: p.position, goals: p.goals, assists: p.assists, appearances: 8 }; }) };
         if (q.get("type") === "top_scorers") return { success: true, data: players.slice().sort(function (a, b) { return b.goals - a.goals; }).slice(0, +(q.get("limit") || 10)).map(function (p) { return { id: p.id, name: p.name, teamName: p.team, teamLogo: "", position: p.position, goals: p.goals, assists: p.assists, appearances: 8 }; }) };
-        return { success: true, data: q.get("team_id") ? players.filter(function (p) { return p.team_id === +q.get("team_id"); }) : players };
+        return { success: true, data: q.get("team_id") ? sqTeam(+q.get("team_id"), "public").map(sqPublicRow) : players };
       case "news.php": return publicNews(q);
       case "transfers.php": return transfersPublic(q);
       case "pages.php": return publicPages(q);

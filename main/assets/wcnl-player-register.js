@@ -156,6 +156,7 @@
   function form(box, d) {
     var KEY = "wcnl:regDraft", draft = {};
     try { draft = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {}
+    try { var qTeam = new URLSearchParams(location.search).get("team"); if (qTeam && /^\d+$/.test(qTeam)) draft.team_id = qTeam; } catch (e) {} // Update 81: ?team=<id> from the coach portal's "Add a player" link
     var photo = "", taken = [], fields = {};
     function save() {
       var o = {}; ["team_id", "first_name", "last_name", "dob", "email", "phone", "position", "number", "guardian_name", "guardian_phone"].forEach(function (k) { if (fields[k]) o[k] = fields[k].value; });

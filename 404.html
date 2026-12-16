@@ -1,4 +1,4 @@
 <!doctype html><meta charset="utf-8"><title>Redirecting…</title><script>
-var b="/wcnl-portals-demo",p=location.pathname.slice(b.length).split("/").filter(Boolean),portal=["main","team","admin"].indexOf(p[0])>=0?p[0]:"main";
+var b="/wcnl-portals-demo",p=location.pathname.slice(b.length).split("/").filter(Boolean),portal=["main","team","admin","coach"].indexOf(p[0])>=0?p[0]:"main";
 var rest="/"+p.slice(portal===p[0]?1:0).join("/")+location.search+location.hash;
 location.replace(b+"/"+portal+"/?r="+encodeURIComponent(rest));</script>
